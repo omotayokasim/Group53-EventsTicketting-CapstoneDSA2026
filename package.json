@@ -1,0 +1,16 @@
+{
+  "name": "group53-eventsticketting-capstonedsa2026",
+  "version": "0.1.0",
+  "private": true,
+  "description": "**Organizers publish events. Attendees buy tickets. Staff check people in with QR codes.**",
+  "author": "Group 53 Team",
+  "license": "ISC",
+  "type": "commonjs",
+    "engines": {
+    "node": ">=22.13"
+  
+},
+  "scripts": {
+    
+  }
+}
