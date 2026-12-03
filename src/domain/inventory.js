@@ -50,6 +50,22 @@ function requireRecord(value, label) {
   }
 }
 
+function validISODate(value) {
+  if (typeof value !== 'string') {
+    return false;
+  }
+
+  const match = /^(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?)?$/.exec(value);
+  if (!match) {
+    return false;
+  }
+
+  const day = new Date(`${match[1]}T00:00:00.000Z`);
+  return Number.isFinite(day.getTime()) &&
+    day.toISOString().slice(0, 10) === match[1] &&
+    Number.isFinite(Date.parse(value));
+}
+
 function eventFor(state, eventId) {
   const event = state.events.get(requiredText(eventId, 'Event id'));
 
@@ -95,13 +111,27 @@ export function createStore() {
 export function createEvent(store, input) {
   const state = getState(store);
   requireRecord(input, 'Event');
-  const event = Object.freeze({
+  const title = requiredText(input.title ?? input.name, 'Event title');
+  const city = requiredText(input.city, 'Event city');
+  const venue = requiredText(input.venue, 'Event venue');
+
+  if (!validISODate(input.date)) {
+    fail('Event date must be a valid ISO date or date-time.');
+  }
+
+  const event = {
     id: newId(),
-    name: requiredText(input.name, 'Event name')
-  });
+    title,
+    name: title,
+    city,
+    venue,
+    date: input.date,
+    status: 'draft',
+    published: false
+  };
 
   state.events.set(event.id, event);
-  return event;
+  return Object.freeze({ ...event });
 }
 
 export function addTier(store, eventId, input) {
@@ -125,7 +155,51 @@ export function addTier(store, eventId, input) {
   };
 
   state.tiers.set(tier.id, tier);
-  return Object.freeze({ ...tier });
+  return Object.freeze({ ...tier, seatsLeft: tier.capacity - tier.sold });
+}
+
+export function publishEvent(store, eventId) {
+  const state = getState(store);
+  const event = eventFor(state, eventId);
+  const hasTiers = Array.from(state.tiers.values()).some((tier) => tier.eventId === event.id);
+
+  if (!hasTiers) {
+    fail('An event needs at least one ticket tier before it can be published.', 'INVALID_STATE');
+  }
+
+  event.status = 'published';
+  event.published = true;
+  return Object.freeze({ ...event });
+}
+
+export function listEventSummaries(store, options = {}) {
+  const state = getState(store);
+  requireRecord(options, 'List options');
+  const { publishedOnly = true } = options;
+
+  if (typeof publishedOnly !== 'boolean') {
+    fail('publishedOnly must be a boolean.');
+  }
+
+  return Array.from(state.events.values())
+    .filter((event) => !publishedOnly || event.published)
+    .map((event) => {
+      const tiers = Array.from(state.tiers.values())
+        .filter((tier) => tier.eventId === event.id)
+        .map((tier) => Object.freeze({
+          id: tier.id,
+          name: tier.name,
+          priceCents: tier.priceCents,
+          capacity: tier.capacity,
+          sold: tier.sold,
+          seatsLeft: tier.capacity - tier.sold
+        }));
+
+      return Object.freeze({
+        ...event,
+        tiers: Object.freeze(tiers)
+      });
+    });
 }
 
 export function bookTickets(store, input) {
@@ -135,6 +209,12 @@ export function bookTickets(store, input) {
   const tierId = requiredText(input.tierId, 'Tier id');
   const attendeeName = requiredText(input.attendeeName, 'Attendee name');
   const quantity = bookingQuantity(input.quantity);
+  const event = eventFor(state, eventId);
+
+  if (!event.published) {
+    fail('Tickets can only be booked for a published event.', 'INVALID_STATE');
+  }
+
   const tier = tierFor(state, eventId, tierId);
 
   if (tier.capacity - tier.sold < quantity) {
@@ -168,7 +248,7 @@ export function bookTickets(store, input) {
     quantity,
     priceCents: tier.priceCents,
     totalCents,
-    status: 'confirmed'
+    status: 'pending'
   };
 
   tier.sold += quantity;
