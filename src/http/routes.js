@@ -35,6 +35,11 @@ export function registerApiRoutes(router, eventService, bookingService, sendJson
     sendJson(response, 200, event);
   });
 
+  router.post('/api/events/:id/unpublish', async (request, response, params) => {
+    const event = await eventService.unpublishEvent(params.id, requireUserId(request));
+    sendJson(response, 200, event);
+  });
+
   router.get('/api/events', async (request, response) => {
     const events = await eventService.searchEvents(queryObject(new URL(request.url, 'http://localhost')));
     sendJson(response, 200, events);

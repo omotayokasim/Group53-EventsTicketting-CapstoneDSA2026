@@ -97,4 +97,14 @@ curl -X POST "http://localhost:3000/api/bookings/$PENDING_REFERENCE/cancel" \
   -H "x-user-id: attendee-1"
 ```
 
+## Unpublish the event
+
+This returns the event to draft status, so it no longer appears in public search
+and new bookings are rejected:
+
+```bash
+curl -X POST "http://localhost:3000/api/events/$EVENT_ID/unpublish" \
+  -H "x-user-id: organizer-1"
+```
+
 All errors use the shape `{"error":{"code":"...","message":"..."}}`.

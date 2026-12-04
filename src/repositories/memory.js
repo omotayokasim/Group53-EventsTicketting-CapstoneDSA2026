@@ -35,6 +35,15 @@ export function createMemoryRepository() {
       return { ...tier };
     },
 
+    async reserveSeats(id, quantity) {
+      const tier = tiers.get(id);
+      if (!tier || tier.capacity - tier.sold < quantity) {
+        return false;
+      }
+      tier.sold += quantity;
+      return true;
+    },
+
     async getBookingByReference(reference) {
       const booking = bookingsByReference.get(reference);
       return booking ? { ...booking } : undefined;

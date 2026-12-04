@@ -1,8 +1,12 @@
 import { loadConfig } from './config.js';
 import { createApp } from './http/app.js';
+import { createSqliteRepository } from './repositories/sqlite.js';
 
 const { port } = loadConfig();
-const server = createApp();
+const repository = createSqliteRepository();
+const server = createApp({ repository });
+
+server.on('close', () => repository.close());
 
 server.listen(port, () => {
   console.log(`Event Ticketing server listening on http://localhost:${port}`);

@@ -219,6 +219,66 @@ test('event routes create, publish, search, and validate user identity', async (
   }
 });
 
+test('organizers can unpublish events, hiding them and preventing new bookings', async () => {
+  const server = await startTestServer();
+
+  try {
+    const event = await requestJson(server.baseUrl, '/api/events', {
+      method: 'POST',
+      userId: 'organizer-1',
+      body: {
+        title: 'Unpublish Test',
+        city: 'Lagos',
+        venue: 'Civic Centre',
+        date: '2026-12-05'
+      }
+    });
+    const tier = await requestJson(server.baseUrl, `/api/events/${event.body.id}/tiers`, {
+      method: 'POST',
+      userId: 'organizer-1',
+      body: { name: 'General', priceCents: 1250, capacity: 3 }
+    });
+    await requestJson(server.baseUrl, `/api/events/${event.body.id}/publish`, {
+      method: 'POST',
+      userId: 'organizer-1'
+    });
+
+    const wrongOrganizer = await requestJson(
+      server.baseUrl,
+      `/api/events/${event.body.id}/unpublish`,
+      { method: 'POST', userId: 'organizer-2' }
+    );
+    assertError(wrongOrganizer, 403, 'FORBIDDEN');
+    assert.deepEqual(
+      (await requestJson(server.baseUrl, '/api/events')).body.map((item) => item.id),
+      [event.body.id]
+    );
+
+    const unpublished = await requestJson(
+      server.baseUrl,
+      `/api/events/${event.body.id}/unpublish`,
+      { method: 'POST', userId: 'organizer-1' }
+    );
+    assert.equal(unpublished.statusCode, 200);
+    assert.equal(unpublished.body.status, 'draft');
+    assert.equal(unpublished.body.published, false);
+    assert.deepEqual((await requestJson(server.baseUrl, '/api/events')).body, []);
+
+    const booking = await requestJson(server.baseUrl, '/api/bookings', {
+      method: 'POST',
+      userId: 'attendee-1',
+      body: {
+        eventId: event.body.id,
+        tierId: tier.body.id,
+        quantity: 1
+      }
+    });
+    assertError(booking, 409, 'INVALID_STATE');
+  } finally {
+    await server.close();
+  }
+});
+
 test('event search routes apply text, city, date, price, availability, and sort filters', async () => {
   const server = await startTestServer();
 

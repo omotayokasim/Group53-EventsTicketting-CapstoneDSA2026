@@ -135,6 +135,13 @@ export function createEventService(repository) {
       return repository.saveEvent(event);
     },
 
+    async unpublishEvent(eventId, organizerId) {
+      const event = await getOwnedEvent(eventId, organizerId);
+      event.status = 'draft';
+      event.published = false;
+      return repository.saveEvent(event);
+    },
+
     async searchEvents(query = {}) {
       const criteria = searchCriteriaFromQuery(query);
       const events = await repository.listEvents();
