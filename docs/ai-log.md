@@ -33,3 +33,10 @@
 - **Asked:** Export an immutable booking-transition table and make successful `assertTransition` calls return `true`.
 - **Returned:** Added `BOOKING_TRANSITIONS` and updated tests to derive allowed moves from that exported table.
 - **What was wrong / changed:** The tests no longer duplicate the allowed-transition list separately from the implementation.
+
+## Build 4: Working REST API
+
+- **Asked:** Add an in-memory REST API for events, ticket tiers, bookings, mock payments, and unpaid cancellation, using injected repositories and services.
+- **Returned:** Added the memory repository, event and booking services, mock payment gateway, API routes, curl examples, and real-server API tests.
+- **What was wrong / changed:** The shared state machine allows `paid -> cancelled` for later builds, but Build 4 permits cancellation only while unpaid. The booking service therefore applies an additional pending-only guard after checking the shared transition rule.
+- **Review follow-up:** Added organizer ownership checks for adding tiers and publishing, attendee ownership checks for cancellation, and explicit gateway-error handling. Routes reject missing identity headers before invoking services. Expanded real-server API tests for field validation and search filters, and standardized error-shape assertions. The curl guide now demonstrates a declined-payment retry and clearly separates the unpaid cancellation reference. The mock gateway validates direct decline flags, with a focused unit test; API tests prove a declined booking can be retried and an already-paid booking does not call the gateway again. The existing project has no shared booking-validation helpers, so its local validation remains in place; event dates continue using the established `date` field.

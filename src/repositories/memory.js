@@ -1,0 +1,55 @@
+export function createMemoryRepository() {
+  const events = new Map();
+  const tiers = new Map();
+  const bookings = new Map();
+  const bookingsByReference = new Map();
+
+  return Object.freeze({
+    async getEvent(id) {
+      const event = events.get(id);
+      return event ? { ...event } : undefined;
+    },
+
+    async listEvents() {
+      return Array.from(events.values(), (event) => ({ ...event }));
+    },
+
+    async saveEvent(event) {
+      events.set(event.id, { ...event });
+      return { ...event };
+    },
+
+    async getTier(id) {
+      const tier = tiers.get(id);
+      return tier ? { ...tier } : undefined;
+    },
+
+    async listTiersForEvent(eventId) {
+      return Array.from(tiers.values())
+        .filter((tier) => tier.eventId === eventId)
+        .map((tier) => ({ ...tier }));
+    },
+
+    async saveTier(tier) {
+      tiers.set(tier.id, { ...tier });
+      return { ...tier };
+    },
+
+    async getBookingByReference(reference) {
+      const booking = bookingsByReference.get(reference);
+      return booking ? { ...booking } : undefined;
+    },
+
+    async saveBooking(booking) {
+      const existing = bookingsByReference.get(booking.reference);
+      if (existing && existing.id !== booking.id) {
+        throw new Error('Booking reference must be unique.');
+      }
+
+      const saved = { ...booking };
+      bookings.set(saved.id, saved);
+      bookingsByReference.set(saved.reference, saved);
+      return { ...saved };
+    }
+  });
+}
