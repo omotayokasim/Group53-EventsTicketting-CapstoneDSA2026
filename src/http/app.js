@@ -4,7 +4,12 @@ import { realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DomainError } from '../domain/errors.js';
+import { createMemoryRepository } from '../repositories/memory.js';
+import { createBookingService } from '../services/bookingService.js';
+import { createEventService } from '../services/eventService.js';
+import { charge } from '../lib/mockPaymentGateway.js';
 import { Router } from './router.js';
+import { registerApiRoutes } from './routes.js';
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const DEFAULT_PUBLIC_DIR = path.join(PROJECT_ROOT, 'public');
@@ -37,6 +42,10 @@ const STATUS_BY_CODE = Object.freeze({
   INVALID_STATE: 409,
   ALREADY_CANCELLED: 409,
   WAITLIST_NOT_NEEDED: 409,
+  REFERENCE_COLLISION: 409,
+  PAYMENT_DECLINED: 402,
+  PAYMENT_GATEWAY_ERROR: 502,
+  INVENTORY_ERROR: 500,
   INTERNAL_ERROR: 500
 });
 
@@ -198,10 +207,15 @@ async function serveStatic(requestUrl, publicDir, response, method) {
 export function createApp(options = {}) {
   const publicDir = path.resolve(options.publicDir ?? DEFAULT_PUBLIC_DIR);
   const router = options.router instanceof Router ? options.router : new Router();
+  const repository = options.repository ?? createMemoryRepository();
+  const paymentGateway = options.paymentGateway ?? { charge };
+  const eventService = createEventService(repository);
+  const bookingService = createBookingService(repository, paymentGateway);
 
   router.get('/health', (_request, response) => {
     sendJson(response, 200, { status: 'ok' });
   });
+  registerApiRoutes(router, eventService, bookingService, sendJson);
 
   return http.createServer(async (request, response) => {
     try {
