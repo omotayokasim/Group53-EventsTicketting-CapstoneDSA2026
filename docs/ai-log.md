@@ -8,10 +8,28 @@
 
 - **Asked:** Add stable merge sort, event publishing and summaries, pure event search/filter/sort functions, and acceptance-criteria tests.
 - **Returned:** Added these domain features, a Node test suite, and the `npm test` script.
-- **What was wrong / changed:** The S04 section criteria needed to be refined, this was worked on, added to the build document and tested. Inventory now stores the S02 event fields and creates pending bookings as required by the Build 2 criteria; the demo was updated to publish its event before booking.
+- **What was wrong / changed:** The S04 section contained no criteria, so the accepted defaults were added to the build document and tested. Inventory now stores the S02 event fields and creates pending bookings as required by the Build 2 criteria; the demo was updated to publish its event before booking.
 
 ### Test-suite review improvement
 
 - **Asked:** Compare the implementation tests against the reference project's modular test suite and implement the recommended improvements.
 - **Returned:** Split the monolithic Build 2 test file into `inventory.test.js`, `eventSearch.test.js`, `sorting.test.js`, and `queue.test.js`. Expanded coverage for venue validation, cheap-tier filtering, no-tier events, title/id tie-breaking, malformed data, queue reuse, cancellation, reference lookup, and waitlist FIFO behavior.
 - **What was wrong / changed:** `mergeSort` previously required a comparator in the standalone sorting API. It now also supports a default ascending comparator, preserving custom comparators and existing merge-sort behavior.
+
+## Build 3: Architecture, state machine, and HTTP skeleton
+
+- **Asked:** Document the architecture, implement the booking state machine, add a parameterized router and HTTP server, and test both routing and real health requests.
+- **Returned:** Added the Mermaid architecture document, state machine, router, HTTP app/server/configuration, static public page, and Build 3 tests.
+- **What was wrong / changed:** The first static-traversal test passed `/../` in a form that the HTTP client normalized, so it did not reliably exercise the guard. Updated the test to use an encoded separator and changed static handling to inspect and decode the raw request path before containment checks. The HTTP app centralizes JSON error responses so route handlers do not expose stack traces.
+
+### HTTP hardening review
+
+- **Asked:** Implement the HTTP/router improvements identified during the Build 3 comparison.
+- **Returned:** Added route registration validation, malformed parameter handling, centralized JSON parsing/status mapping, `/api` matching, real-path static containment, HEAD support, extensionless HTML fallback, and symlink/traversal tests.
+- **What was wrong / changed:** Static serving now resolves both the public root and target with `realpath`, streams files instead of reading them into memory, and rejects resolved targets outside the public directory.
+
+## Booking state-machine transition table
+
+- **Asked:** Export an immutable booking-transition table and make successful `assertTransition` calls return `true`.
+- **Returned:** Added `BOOKING_TRANSITIONS` and updated tests to derive allowed moves from that exported table.
+- **What was wrong / changed:** The tests no longer duplicate the allowed-transition list separately from the implementation.
