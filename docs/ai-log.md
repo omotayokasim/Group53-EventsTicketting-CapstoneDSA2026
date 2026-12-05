@@ -49,3 +49,9 @@
 - **What was wrong / changed:** Before the fix, all 50 requests succeeded while `sold` ended at 1 because concurrent read-check-save calls overwrote one another. The SQLite conditional update now reserves only when capacity remains; the service creates a booking only when that update changes one row.
 - **Why not a lock or a second check:** An in-process lock only coordinates callers inside one Node process and cannot protect the database if another process or server instance writes it. A second read/check still has a race between the check and update, so the database must evaluate the capacity predicate and increment in the same statement.
 - **Verification:** The demo returned 50 successes before the fix and 1 success / 49 `SOLD_OUT` afterward, with `sold` equal to 1 both times. The 50-way regression test and close/reopen persistence test pass.
+
+## Build 6: Frontend on mock data
+
+- **Asked:** Build the plain HTML/CSS/JavaScript frontend for browsing, filtering, viewing events, reserving tickets, and completing mock checkout.
+- **Returned:** Added a responsive homepage and event detail/checkout pages, DOM helpers, mock data/API modules, whole-cents formatting, sold-out states, quantity limits, checkout countdown, and declined-card retry handling.
+- **What was wrong / changed:** The mock API is intentionally separate from the real server and keeps in-browser state only. The first draft had to ensure checkout listeners use the event id captured from the page rather than the click event object, and booking errors are rendered inside the visible checkout panel instead of being left outside the layout.
