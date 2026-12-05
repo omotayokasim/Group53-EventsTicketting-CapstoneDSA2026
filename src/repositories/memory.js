@@ -1,10 +1,34 @@
 export function createMemoryRepository() {
+  const users = new Map();
+  const usersByEmail = new Map();
   const events = new Map();
   const tiers = new Map();
   const bookings = new Map();
   const bookingsByReference = new Map();
 
   return Object.freeze({
+    async getUserById(id) {
+      const user = users.get(id);
+      return user ? { ...user } : undefined;
+    },
+
+    async getUserByEmail(email) {
+      const userId = usersByEmail.get(email);
+      const user = users.get(userId);
+      return user ? { ...user } : undefined;
+    },
+
+    async createUser(user) {
+      if (usersByEmail.has(user.email)) {
+        const error = new Error('An account with this email already exists.');
+        error.code = 'EMAIL_TAKEN';
+        throw error;
+      }
+      users.set(user.id, { ...user });
+      usersByEmail.set(user.email, user.id);
+      return { ...user };
+    },
+
     async getEvent(id) {
       const event = events.get(id);
       return event ? { ...event } : undefined;
@@ -47,6 +71,12 @@ export function createMemoryRepository() {
     async getBookingByReference(reference) {
       const booking = bookingsByReference.get(reference);
       return booking ? { ...booking } : undefined;
+    },
+
+    async listBookingsByUser(userId) {
+      return Array.from(bookings.values())
+        .filter((booking) => booking.userId === userId)
+        .map((booking) => ({ ...booking }));
     },
 
     async saveBooking(booking) {

@@ -249,8 +249,10 @@ test('static files are served and paths outside public are forbidden', async () 
 });
 
 test('loadConfig defaults to port 3000 and validates PORT', () => {
-  assert.equal(loadConfig({}).port, 3000);
-  assert.equal(loadConfig({ PORT: '4400' }).port, 4400);
-  assert.throws(() => loadConfig({ PORT: 'nope' }), /PORT/);
-  assert.throws(() => loadConfig({ PORT: '0' }), /PORT/);
+  const secret = 'test-secret-with-at-least-thirty-two-characters';
+  assert.equal(loadConfig({ AUTH_TOKEN_SECRET: secret }).port, 3000);
+  assert.equal(loadConfig({ PORT: '4400', AUTH_TOKEN_SECRET: secret }).port, 4400);
+  assert.throws(() => loadConfig({ PORT: 'nope', AUTH_TOKEN_SECRET: secret }), /PORT/);
+  assert.throws(() => loadConfig({ PORT: '0', AUTH_TOKEN_SECRET: secret }), /PORT/);
+  assert.throws(() => loadConfig({}), /AUTH_TOKEN_SECRET/);
 });

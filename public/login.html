@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sign in | Ticketly</title>
+    <link rel="stylesheet" href="/css/styles.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/index.html" aria-label="Ticketly home">Ticketly</a>
+      <nav aria-label="Primary">
+        <a href="/index.html">Browse events</a>
+        <a href="/tickets.html">My tickets</a>
+        <a href="/organizer.html">Organizer</a>
+      </nav>
+    </header>
+    <main class="page-shell account-layout">
+      <section class="account-intro">
+        <p class="eyebrow">TICKETLY ACCOUNT</p>
+        <h1>Your next night out starts here.</h1>
+        <p>Sign in to manage bookings, or create an account to get started.</p>
+      </section>
+      <div class="account-forms">
+        <section class="form-section">
+          <h2>Sign in</h2>
+          <form id="login-form" class="stacked-form">
+            <label class="field">Email<input name="email" type="email" autocomplete="email" required></label>
+            <label class="field">Password<input name="password" type="password" autocomplete="current-password" required></label>
+            <button class="button button-primary" type="submit">Sign in</button>
+          </form>
+        </section>
+        <section class="form-section">
+          <h2>Create account</h2>
+          <form id="signup-form" class="stacked-form">
+            <label class="field">Email<input name="email" type="email" autocomplete="email" required></label>
+            <label class="field">Password<input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
+            <label class="field">Account type
+              <select name="role" required>
+                <option value="attendee">Attendee</option>
+                <option value="organizer">Organizer</option>
+                <option value="staff">Staff</option>
+              </select>
+            </label>
+            <button class="button button-dark" type="submit">Create account</button>
+          </form>
+        </section>
+        <p id="auth-status" class="form-status" role="status" aria-live="polite"></p>
+      </div>
+    </main>
+    <script type="module" src="/js/pages/login.js"></script>
+  </body>
+</html>

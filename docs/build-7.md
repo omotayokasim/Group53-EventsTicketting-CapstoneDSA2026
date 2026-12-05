@@ -88,7 +88,7 @@ src/ and public/ before you write anything.
 4. src/http/guards.js: requireUser and requireRole. Replace the x-user-id
    header everywhere with the bearer token. Ownership checks:
    - an attendee can only read or cancel their own bookings (another person's
-     booking gives NOT_FOUND)
+     booking gives FORBIDDEN, as required by S13)
    - an organizer can only change their own events (otherwise FORBIDDEN)
 
 5. Frontend: replace the mock api.js with one that uses fetch and sends

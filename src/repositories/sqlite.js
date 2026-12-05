@@ -1,4 +1,16 @@
 import { createDatabase } from '../db/connection.js';
+import { DomainError } from '../domain/errors.js';
+
+function mapUser(row) {
+  if (!row) return undefined;
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    passwordHash: row.password_hash,
+    role: row.role
+  };
+}
 
 function mapEvent(row) {
   if (!row) return undefined;
@@ -43,6 +55,13 @@ function mapBooking(row) {
 
 export function createSqliteRepository(database = createDatabase()) {
   const statements = {
+    getUserById: database.prepare('SELECT * FROM users WHERE id = ?'),
+    getUserByEmail: database.prepare('SELECT * FROM users WHERE email = ?'),
+    createUser: database.prepare(`
+      INSERT INTO users (id, name, email, password_hash, role)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT DO NOTHING
+    `),
     ensureUser: database.prepare(`
       INSERT INTO users (id, name) VALUES (?, ?)
       ON CONFLICT (id) DO NOTHING
@@ -77,6 +96,7 @@ export function createSqliteRepository(database = createDatabase()) {
         sold = excluded.sold
     `),
     getBookingByReference: database.prepare('SELECT * FROM bookings WHERE reference = ?'),
+    listBookingsByUser: database.prepare('SELECT * FROM bookings WHERE user_id = ? ORDER BY rowid DESC'),
     saveBooking: database.prepare(`
       INSERT INTO bookings (id, reference, user_id, event_id, tier_id, quantity, price_cents, total_cents, status)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -93,6 +113,28 @@ export function createSqliteRepository(database = createDatabase()) {
   };
 
   return Object.freeze({
+    async getUserById(id) {
+      return mapUser(statements.getUserById.get(id));
+    },
+
+    async getUserByEmail(email) {
+      return mapUser(statements.getUserByEmail.get(email));
+    },
+
+    async createUser(user) {
+      const result = statements.createUser.run(
+        user.id,
+        user.name,
+        user.email,
+        user.passwordHash,
+        user.role
+      );
+      if (result.changes !== 1) {
+        throw new DomainError('An account with this email already exists.', 'EMAIL_TAKEN');
+      }
+      return { ...user };
+    },
+
     async getEvent(id) {
       return mapEvent(statements.getEvent.get(id));
     },
@@ -142,6 +184,10 @@ export function createSqliteRepository(database = createDatabase()) {
 
     async getBookingByReference(reference) {
       return mapBooking(statements.getBookingByReference.get(reference));
+    },
+
+    async listBookingsByUser(userId) {
+      return statements.listBookingsByUser.all(userId).map(mapBooking);
     },
 
     async saveBooking(booking) {

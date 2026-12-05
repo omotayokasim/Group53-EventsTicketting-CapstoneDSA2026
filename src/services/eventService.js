@@ -156,6 +156,20 @@ export function createEventService(repository) {
         })));
 
       return searchEvents(summaries, criteria, criteria.sortBy ?? 'date');
+    },
+
+    async getEvent(eventId) {
+      const event = await repository.getEvent(requiredText(eventId, 'Event id'));
+      if (!event || !event.published) {
+        fail('Event was not found.', 'NOT_FOUND');
+      }
+      return {
+        ...event,
+        tiers: (await repository.listTiersForEvent(event.id)).map((tier) => ({
+          ...tier,
+          seatsLeft: tier.capacity - tier.sold
+        }))
+      };
     }
   });
 }
