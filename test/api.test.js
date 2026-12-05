@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { createApp } from '../src/http/app.js';
 import { charge } from '../src/lib/mockPaymentGateway.js';
 import { signToken } from '../src/lib/token.js';
+import { createMemoryRepository } from '../src/repositories/memory.js';
+import { createEventService } from '../src/services/eventService.js';
 
 const TEST_TOKEN_SECRET = 'test-secret-with-at-least-thirty-two-characters';
 
@@ -378,13 +380,19 @@ test('event search routes apply text, city, date, price, availability, and sort 
   }
 });
 
-test('declined bookings can be retried, repeat payments do not recharge, and cancellation is unpaid-only', async () => {
+test('declined payments can be retried and cancellation refunds paid bookings', async () => {
   const gatewayCalls = [];
+  const refundCalls = [];
   const server = await startTestServer({
+    clock: { now: () => new Date('2026-01-01T12:00:00.000Z') },
     paymentGateway: {
       async charge(request) {
         gatewayCalls.push(request);
         return charge(request);
+      },
+      async refund(request) {
+        refundCalls.push(request);
+        return { status: 'succeeded' };
       }
     }
   });
@@ -471,12 +479,26 @@ test('declined bookings can be retried, repeat payments do not recharge, and can
     assertError(paidAgain, 409, 'INVALID_TRANSITION');
     assert.deepEqual(gatewayCalls, [{ decline: true }, { decline: false }]);
 
+    const cancellationQuote = await requestJson(
+      server.baseUrl,
+      `/api/bookings/${booking.body.reference}/cancellation-quote`,
+      { userId: 'attendee-1' }
+    );
+    assert.equal(cancellationQuote.statusCode, 200);
+    assert.equal(cancellationQuote.body.refundCents, 1000);
+
     const cancelPaid = await requestJson(
       server.baseUrl,
       `/api/bookings/${booking.body.reference}/cancel`,
       { method: 'POST', userId: 'attendee-1' }
     );
-    assertError(cancelPaid, 409, 'INVALID_TRANSITION');
+    assert.equal(cancelPaid.statusCode, 200);
+    assert.equal(cancelPaid.body.status, 'refunded');
+    assert.equal(cancelPaid.body.refundCents, 1000);
+    assert.deepEqual(refundCalls, [{
+      bookingReference: booking.body.reference,
+      amountCents: 1000
+    }]);
 
     const pending = await requestJson(server.baseUrl, '/api/bookings', {
       method: 'POST',
@@ -512,7 +534,95 @@ test('declined bookings can be retried, repeat payments do not recharge, and can
     assertError(payCancelled, 409, 'INVALID_TRANSITION');
 
     const available = await requestJson(server.baseUrl, '/api/events?onlyAvailable=true');
-    assert.equal(available.body[0].tiers[0].seatsLeft, 1);
+    assert.equal(available.body[0].tiers[0].seatsLeft, 3);
+  } finally {
+    await server.close();
+  }
+});
+
+test('waitlist routes reject unnecessary/duplicate entries, offer freed seats, and accept offers', async () => {
+  const repository = createMemoryRepository();
+  const eventService = createEventService(repository);
+  const clock = { now: () => new Date('2027-01-01T12:00:00.000Z') };
+  const event = await eventService.createEvent({
+    title: 'Waitlist API Test',
+    city: 'Lagos',
+    venue: 'Civic Centre',
+    date: '2027-02-01T12:00:00.000Z'
+  }, 'organizer-1');
+  const tier = await eventService.addTier(event.id, {
+    name: 'Last seat',
+    priceCents: 500,
+    capacity: 1
+  }, 'organizer-1');
+  await eventService.publishEvent(event.id, 'organizer-1');
+
+  const server = await startTestServer({
+    repository,
+    clock,
+    runMaintenance: false,
+    offerDurationMs: 60_000
+  });
+
+  try {
+    const joinInput = { eventId: event.id, tierId: tier.id, quantity: 1 };
+    assertError(
+      await requestJson(server.baseUrl, '/api/waitlist', {
+        method: 'POST',
+        userId: 'attendee-waiter',
+        body: joinInput
+      }),
+      409,
+      'NOT_SOLD_OUT'
+    );
+
+    const booking = await requestJson(server.baseUrl, '/api/bookings', {
+      method: 'POST',
+      userId: 'attendee-holder',
+      body: joinInput
+    });
+    assert.equal(booking.statusCode, 201);
+
+    const joined = await requestJson(server.baseUrl, '/api/waitlist', {
+      method: 'POST',
+      userId: 'attendee-waiter',
+      body: joinInput
+    });
+    assert.equal(joined.statusCode, 201);
+    assert.equal(joined.body.status, 'waiting');
+    assertError(
+      await requestJson(server.baseUrl, '/api/waitlist', {
+        method: 'POST',
+        userId: 'attendee-waiter',
+        body: joinInput
+      }),
+      409,
+      'ALREADY_ON_WAITLIST'
+    );
+
+    const cancelled = await requestJson(
+      server.baseUrl,
+      `/api/bookings/${booking.body.reference}/cancel`,
+      { method: 'POST', userId: 'attendee-holder' }
+    );
+    assert.equal(cancelled.body.status, 'cancelled');
+
+    const offers = await requestJson(server.baseUrl, '/api/waitlist/offers', {
+      userId: 'attendee-waiter'
+    });
+    assert.equal(offers.statusCode, 200);
+    assert.equal(offers.body.length, 1);
+    assert.equal(offers.body[0].status, 'offered');
+
+    const accepted = await requestJson(
+      server.baseUrl,
+      `/api/waitlist/${offers.body[0].id}/accept`,
+      { method: 'POST', userId: 'attendee-waiter' }
+    );
+    assert.equal(accepted.statusCode, 201);
+    assert.equal(accepted.body.status, 'pending');
+    assert.equal(accepted.body.userId, 'attendee-waiter');
+    assert.equal((await repository.getTier(tier.id)).sold, 1);
   } finally {
     await server.close();
   }

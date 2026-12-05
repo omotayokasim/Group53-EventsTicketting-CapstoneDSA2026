@@ -49,7 +49,7 @@ test('50 simultaneous bookings for one seat yield one success and 49 SOLD_OUT', 
     assert.equal(results.filter((result) => result === 'SOLD_OUT').length, 49);
     assert.equal((await repository.getTier(tier.id)).sold, 1);
   } finally {
-    repository.close();
+    await repository.close();
     rmSync(directory, { recursive: true, force: true });
   }
 });

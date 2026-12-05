@@ -61,3 +61,10 @@
 - **Asked:** Add scrypt password hashing, signed expiring HS256 bearer tokens, server-side role checks, private bookings, and browser signup/login, attendee tickets, and organizer event publishing.
 - **Returned:** Added the auth service and routes, SQLite user persistence with an additive migration, token guards, authenticated fetch helpers, and account pages with loading and error states.
 - **What was wrong / changed:** The pasted implementation prompt requested `NOT_FOUND` for another attendee's booking, which conflicts with S13's explicit `FORBIDDEN` acceptance criterion. Followed S13 and updated the Build 7 prompt text. Replaced the remaining `x-user-id` test and API-example usage with bearer tokens; added tests for credential privacy, expired/edited tokens, wrong roles, and attendee booking isolation.
+
+## Build 8: refunds, waitlists, and expiry
+
+- **Asked:** Add an injectable clock, whole-cent refund policy, idempotent paid cancellation, FIFO timed waitlist offers, expiry maintenance, attendee UI, and boundary/regression tests.
+- **Returned:** Added refund quotes and gateway refunds; booking holds and scheduled expiry; transactional seat release and waitlist offers with accept/expiry routes; a refund preview, sold-out waitlist action, and offer countdown in the UI; and a debugging exercise.
+- **What was wrong / changed:** Duplicate cancellation initially checked inventory before the booking state, so it returned an inventory error instead of rejecting an already-cancelled booking. The state/CAS check now happens first. Memory-repository rollback snapshots also needed to preserve the shared booking objects across both indexes. SQLite waitlist inserts now ensure their attendee row exists, and failed offer transitions release their temporary seat reservation and stop safely.
+- **Verification:** Added exact refund-boundary, duplicate-cancel, offer ordering/expiry, unpaid-hold expiry, HTTP route, rollback, and SQLite migration/lifecycle tests. `npm test` passes all 77 tests; changed JavaScript parses, and `git diff --check` passes.

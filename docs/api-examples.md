@@ -93,10 +93,11 @@ curl -X POST "http://localhost:3000/api/bookings/$BOOKING_REFERENCE/pay" \
   -d '{"decline":false}'
 ```
 
-## Cancel an unpaid booking
+## Cancel a pending booking
 
 Create a separate booking and save its reference as `PENDING_REFERENCE`. Do not
-pay for it before cancelling:
+pay for it before cancelling. Pending bookings automatically expire after their
+hold window, and cancellation releases any seats still held:
 
 ```bash
 curl -X POST http://localhost:3000/api/bookings \
@@ -116,6 +117,53 @@ PENDING_REFERENCE=paste-the-new-reference-here
 curl -X POST "http://localhost:3000/api/bookings/$PENDING_REFERENCE/cancel" \
   -H "Authorization: Bearer $ATTENDEE_TOKEN"
 ```
+
+## Preview and request a paid-booking refund
+
+The cancellation quote is based on the time remaining before the event:
+
+- 7 days or more: 100%
+- 2 days or more but under 7 days: 50%, rounded down to whole cents
+- Under 2 days: 0%
+
+The attendee's page shows this quote before asking for confirmation. The API can
+also be used directly:
+
+```bash
+curl "http://localhost:3000/api/bookings/$BOOKING_REFERENCE/cancellation-quote" \
+  -H "Authorization: Bearer $ATTENDEE_TOKEN"
+
+curl -X POST "http://localhost:3000/api/bookings/$BOOKING_REFERENCE/cancel" \
+  -H "Authorization: Bearer $ATTENDEE_TOKEN"
+```
+
+Cancelling an already cancelled or refunded booking returns `INVALID_TRANSITION`.
+The mock payment gateway records a refund request; no real money moves.
+
+## Join a waitlist and accept an offer
+
+Only join when the tier is sold out. Duplicate active entries are rejected:
+
+```bash
+curl -X POST http://localhost:3000/api/waitlist \
+  -H "content-type: application/json" \
+  -H "Authorization: Bearer $ATTENDEE_TOKEN" \
+  -d "{\"eventId\":\"$EVENT_ID\",\"tierId\":\"$TIER_ID\",\"quantity\":1}"
+```
+
+When seats are released, the first eligible attendee receives a time-limited
+offer. List your active offers and accept one using its returned `id`:
+
+```bash
+curl http://localhost:3000/api/waitlist/offers \
+  -H "Authorization: Bearer $ATTENDEE_TOKEN"
+
+curl -X POST "http://localhost:3000/api/waitlist/OFFER_ID/accept" \
+  -H "Authorization: Bearer $ATTENDEE_TOKEN"
+```
+
+An offer reserves its seats until it is accepted or expires. Expired offers
+return `OFFER_EXPIRED` and pass their seats to the next eligible person.
 
 ## Unpublish the event
 

@@ -65,6 +65,23 @@ test('GET /health makes a real HTTP request and returns ok', async () => {
   }
 });
 
+test('default static root serves frontend files from eventsFrontend-ui', async () => {
+  const app = createApp();
+  const server = await startTestServer(app);
+
+  try {
+    const home = await fetch(`${server.baseUrl}/`);
+    assert.equal(home.status, 200);
+    assert.match(await home.text(), /Ticketly/);
+
+    const homeScript = await fetch(`${server.baseUrl}/js/pages/home.js`);
+    assert.equal(homeScript.status, 200);
+    assert.match(await homeScript.text(), /listEvents/);
+  } finally {
+    await server.close();
+  }
+});
+
 test('unknown /api paths return the common JSON error shape', async () => {
   const app = createApp();
   const server = await startTestServer(app);

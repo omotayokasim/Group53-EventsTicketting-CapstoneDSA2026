@@ -62,7 +62,7 @@ Criteria: see [Build 2](build-2.md). They must now also pass on the screen.
 
 ## AI prompt
 
-Give your AI tool these files first: README.md, docs/user-stories.md, docs/build-7.md, docs/api-examples.md and everything in src/ and public/.
+Give your AI tool these files first: README.md, docs/user-stories.md, docs/build-7.md, docs/api-examples.md and everything in src/ and eventsFrontend-ui/.
 
 Then paste the prompt below. When it answers, do not trust it yet: read the code, run the checks in "Done when", and write what was wrong in `docs/ai-log.md`.
 
@@ -70,7 +70,7 @@ Then paste the prompt below. When it answers, do not trust it yet: read the code
 We are building Build 7 of the Event Ticketing capstone, in plain JavaScript
 (ES modules, Node 22.13 or newer, no outside packages). Read README.md,
 docs/user-stories.md, docs/build-7.md, docs/api-examples.md and everything in
-src/ and public/ before you write anything.
+src/ and eventsFrontend-ui/ before you write anything.
 
 1. src/lib/password.js: hash and verify passwords with scrypt from node:crypto,
    with a random salt per password and a constant-time comparison.
@@ -92,9 +92,10 @@ src/ and public/ before you write anything.
    - an organizer can only change their own events (otherwise FORBIDDEN)
 
 5. Frontend: replace the mock api.js with one that uses fetch and sends
-   Authorization: Bearer <token>. Add public/js/session.js, login.html,
-   tickets.html (my tickets) and organizer.html (create events and tiers,
-   publish). Show loading and error states.
+   Authorization: Bearer <token>. Add eventsFrontend-ui/js/session.js,
+   eventsFrontend-ui/login.html, eventsFrontend-ui/tickets.html (my tickets)
+   and eventsFrontend-ui/organizer.html (create events and tiers, publish).
+   Show loading and error states.
 
 6. Tests: signup, login, bad token, expired token, wrong role, and one
    attendee reading another's booking.

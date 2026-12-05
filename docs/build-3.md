@@ -45,7 +45,7 @@ write anything. Do not change what already works.
    - GET /health returns {"status":"ok"}.
    - Unknown /api paths return a JSON 404. Bad JSON returns a JSON 400.
    - Every error has the same shape: {"error":{"code","message"}}.
-   - Serve files from public/ and never allow a path to escape that folder.
+   - Serve files from eventsFrontend-ui/ and never allow a path to escape that folder.
 
 4. src/server.js and src/config.js. The port comes from the PORT environment
    variable, default 3000. Add a "start" script to package.json.

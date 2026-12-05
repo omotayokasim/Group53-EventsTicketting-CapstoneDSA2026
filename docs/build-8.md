@@ -111,4 +111,11 @@ rule from this prompt that you were unsure about.
 
 The Definition of done in [user-stories.md](user-stories.md) applies to every story in this build.
 
+The app's default booking hold and waitlist-offer durations are ten minutes.
+The API exposes `GET /api/bookings/:reference/cancellation-quote`,
+`POST /api/waitlist`, `GET /api/waitlist/offers`, and
+`POST /api/waitlist/:id/accept`. Run the maintenance job directly in tests;
+the server also schedules it periodically. See the [API examples](api-examples.md)
+and complete the [debugging exercise](debugging-exercise.md).
+
 [All milestones](milestones.md) · [Build 7](build-7.md) · [Build 9](build-9.md)

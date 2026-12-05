@@ -8,12 +8,16 @@ import { createMemoryRepository } from '../repositories/memory.js';
 import { createBookingService } from '../services/bookingService.js';
 import { createEventService } from '../services/eventService.js';
 import { createAuthService } from '../services/authService.js';
-import { charge } from '../lib/mockPaymentGateway.js';
+import { createSeatService } from '../services/seatService.js';
+import { createWaitlistService } from '../services/waitlistService.js';
+import { createMaintenanceJob } from '../jobs/maintenance.js';
+import { systemClock } from '../lib/clock.js';
+import { charge, refund } from '../lib/mockPaymentGateway.js';
 import { Router } from './router.js';
 import { registerApiRoutes } from './routes.js';
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const DEFAULT_PUBLIC_DIR = path.join(PROJECT_ROOT, 'public');
+const DEFAULT_PUBLIC_DIR = path.join(PROJECT_ROOT, 'eventsFrontend-ui');
 
 const MIME_TYPES = Object.freeze({
   '.html': 'text/html; charset=utf-8',
@@ -45,9 +49,15 @@ const STATUS_BY_CODE = Object.freeze({
   INVALID_STATE: 409,
   ALREADY_CANCELLED: 409,
   WAITLIST_NOT_NEEDED: 409,
+  NOT_SOLD_OUT: 409,
+  ALREADY_ON_WAITLIST: 409,
+  OFFER_EXPIRED: 409,
+  BOOKING_EXPIRED: 409,
+  EVENT_STARTED: 409,
   REFERENCE_COLLISION: 409,
   PAYMENT_DECLINED: 402,
   PAYMENT_GATEWAY_ERROR: 502,
+  REFUND_GATEWAY_ERROR: 502,
   INVENTORY_ERROR: 500,
   INTERNAL_ERROR: 500
 });
@@ -211,22 +221,42 @@ export function createApp(options = {}) {
   const publicDir = path.resolve(options.publicDir ?? DEFAULT_PUBLIC_DIR);
   const router = options.router instanceof Router ? options.router : new Router();
   const repository = options.repository ?? createMemoryRepository();
-  const paymentGateway = options.paymentGateway ?? { charge };
+  const paymentGateway = options.paymentGateway ?? { charge, refund };
+  const clock = options.clock ?? systemClock;
+  const waitlistService = createWaitlistService(repository, {
+    clock,
+    offerDurationMs: options.offerDurationMs,
+    bookingHoldMs: options.bookingHoldMs
+  });
+  const seatService = createSeatService(repository, waitlistService, { clock });
+  const bookingService = createBookingService(repository, paymentGateway, {
+    clock,
+    seatService,
+    holdDurationMs: options.bookingHoldMs
+  });
+  const maintenance = createMaintenanceJob({ repository, bookingService, waitlistService, clock });
   const tokenOptions = {
     secret: options.tokenSecret,
     expiresInSeconds: options.tokenExpiresInSeconds,
     nowSeconds: options.tokenNowSeconds
   };
   const eventService = createEventService(repository);
-  const bookingService = createBookingService(repository, paymentGateway);
   const authService = createAuthService(repository, tokenOptions);
 
   router.get('/health', (_request, response) => {
     sendJson(response, 200, { status: 'ok' });
   });
-  registerApiRoutes(router, eventService, bookingService, authService, sendJson, tokenOptions);
+  registerApiRoutes(
+    router,
+    eventService,
+    bookingService,
+    authService,
+    waitlistService,
+    sendJson,
+    tokenOptions
+  );
 
-  return http.createServer(async (request, response) => {
+  const server = http.createServer(async (request, response) => {
     try {
       let requestUrl;
       try {
@@ -274,4 +304,16 @@ export function createApp(options = {}) {
       );
     }
   });
+
+  const maintenanceIntervalMs = options.maintenanceIntervalMs ?? 30_000;
+  if (options.runMaintenance !== false) {
+    const timer = setInterval(() => {
+      maintenance.run().catch((error) => {
+        console.error('Booking maintenance failed:', error);
+      });
+    }, maintenanceIntervalMs);
+    timer.unref();
+    server.on('close', () => clearInterval(timer));
+  }
+  return server;
 }

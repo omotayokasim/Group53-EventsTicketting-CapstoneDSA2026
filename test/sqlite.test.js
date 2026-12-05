@@ -91,13 +91,13 @@ test('SQLite repository data survives closing and reopening the database', async
 
     await repository.saveEvent(event);
     await repository.saveTier(tier);
-    repository.close();
+    await repository.close();
 
     repository = createSqliteRepository(createDatabase(databasePath));
     assert.deepEqual(await repository.getEvent(event.id), event);
     assert.deepEqual(await repository.getTier(tier.id), tier);
   } finally {
-    repository.close();
+    await repository.close();
     rmSync(directory, { recursive: true, force: true });
   }
 });
@@ -128,7 +128,80 @@ test('Build 7 migrates a Build 5 users table without losing old rows', async () 
     assert.equal((await repository.getUserById('legacy-user')).role, 'attendee');
     assert.equal((await repository.getUserByEmail(newUser.email)).id, newUser.id);
   } finally {
-    repository.close();
+    await repository.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('Build 8 adds expiry and refund fields to existing bookings without losing rows', () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'ticketing-booking-migration-test-'));
+  const databasePath = path.join(directory, 'ticketing.db');
+  const legacyDatabase = new DatabaseSync(databasePath);
+  legacyDatabase.exec(`
+    CREATE TABLE users (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL
+    );
+    CREATE TABLE events (
+      id TEXT PRIMARY KEY,
+      organizer_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      city TEXT NOT NULL,
+      venue TEXT NOT NULL,
+      date TEXT NOT NULL,
+      status TEXT NOT NULL,
+      published INTEGER NOT NULL
+    );
+    CREATE TABLE ticket_tiers (
+      id TEXT PRIMARY KEY,
+      event_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      price_cents INTEGER NOT NULL,
+      capacity INTEGER NOT NULL,
+      sold INTEGER NOT NULL DEFAULT 0,
+      UNIQUE (id, event_id)
+    );
+    CREATE TABLE bookings (
+      id TEXT PRIMARY KEY,
+      reference TEXT NOT NULL UNIQUE,
+      user_id TEXT NOT NULL,
+      event_id TEXT NOT NULL,
+      tier_id TEXT NOT NULL,
+      quantity INTEGER NOT NULL,
+      price_cents INTEGER NOT NULL,
+      total_cents INTEGER NOT NULL,
+      status TEXT NOT NULL
+    );
+    INSERT INTO users (id, name) VALUES ('legacy-user', 'Legacy User');
+    INSERT INTO events (id, organizer_id, title, city, venue, date, status, published)
+      VALUES ('legacy-event', 'legacy-organizer', 'Legacy Event', 'Lagos', 'Hall',
+        '2027-06-15', 'published', 1);
+    INSERT INTO ticket_tiers (id, event_id, name, price_cents, capacity, sold)
+      VALUES ('legacy-tier', 'legacy-event', 'General', 500, 2, 1);
+    INSERT INTO bookings (
+      id, reference, user_id, event_id, tier_id, quantity, price_cents, total_cents, status
+    ) VALUES (
+      'legacy-booking', 'LEGACY-REF', 'legacy-user', 'legacy-event', 'legacy-tier', 1, 500, 500, 'pending'
+    );
+  `);
+  legacyDatabase.close();
+
+  const migratedDatabase = createDatabase(databasePath);
+  try {
+    const booking = migratedDatabase.prepare(
+      'SELECT * FROM bookings WHERE reference = ?'
+    ).get('LEGACY-REF');
+    assert.equal(booking.id, 'legacy-booking');
+    assert.equal(booking.status, 'pending');
+    assert.notEqual(booking.created_at, '1970-01-01T00:00:00.000Z');
+    assert.ok(booking.expires_at);
+    assert.equal(booking.refund_cents, 0);
+    assert.equal(booking.cancel_reason, null);
+    assert.ok(migratedDatabase.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'waitlist_entries'"
+    ).get());
+  } finally {
+    migratedDatabase.close();
     rmSync(directory, { recursive: true, force: true });
   }
 });
