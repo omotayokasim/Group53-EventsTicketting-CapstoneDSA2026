@@ -48,14 +48,14 @@ Build 9 adds the automated workflow. The criteria are in the second bullet below
 
 ## AI prompt
 
-Give your AI tool these files first: README.md, docs/user-stories.md, docs/build-9.md and everything in src/, public/ and test/.
+Give your AI tool these files first: README.md, docs/user-stories.md, docs/build-9.md and everything in src/, eventsFrontend-ui/ and test/.
 
 Then paste the prompt below. When it answers, do not trust it yet: read the code, run the checks in "Done when", and write what was wrong in `docs/ai-log.md`.
 
 ```text
 We are building Build 9 of the Event Ticketing capstone, in plain JavaScript
 (ES modules, Node 22.13 or newer, no outside packages). Read README.md,
-docs/user-stories.md, docs/build-9.md and everything in src/, public/ and
+docs/user-stories.md, docs/build-9.md and everything in src/, eventsFrontend-ui/ and
 test/ before you write anything.
 
 1. src/lib/ticketToken.js: sign and verify a ticket token with HMAC-SHA256 from
@@ -65,9 +65,9 @@ test/ before you write anything.
    no default value in production code.
 
 2. A QR code for every paid booking on tickets.html. The encoder is the
-   vendored public/js/qr.js; treat it as a black box and only call it.
+   vendored eventsFrontend-ui/js/qr.js; treat it as a black box and only call it.
 
-3. src/services/checkinService.js, POST /api/checkin and public/checkin.html
+3. src/services/checkinService.js, POST /api/checkin and eventsFrontend-ui/checkin.html
    (paste or scan a code), for staff only.
    - A code that was edited or made up is INVALID.
    - A booking that is cancelled or refunded is rejected.

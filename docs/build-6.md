@@ -45,19 +45,20 @@ HTML, CSS and JavaScript (ES modules in the browser, no framework, no build
 step). Read README.md, docs/user-stories.md, docs/build-6.md and
 docs/api-examples.md before you write anything.
 
-1. public/index.html: browse events, with search, a city filter, a maximum
-   price and a sort menu. public/event.html: one event, its tiers, a quantity
+1. eventsFrontend-ui/index.html: browse events, with search, a city filter, a maximum
+   price and a sort menu. eventsFrontend-ui/event.html: one event, its tiers, a quantity
    picker, and checkout.
 
-2. public/js/ui.js with a small el(tag, props, children) helper that builds
+2. eventsFrontend-ui/js/ui.js with a small el(tag, props, children) helper that builds
    DOM nodes. Use textContent and never innerHTML for any data.
 
-3. public/js/mockData.js and public/js/api.js. api.js exports the functions
+3. eventsFrontend-ui/js/mockData.js and eventsFrontend-ui/js/api.js. api.js exports the functions
    the pages call (listEvents, getEvent, createBooking, pay) and returns
    promises with the same shape as the real API in docs/api-examples.md. For
    now they read from mockData.js. Pages must never call fetch directly.
 
-4. public/js/pages/home.js and event.js, and public/css/styles.css.
+4. eventsFrontend-ui/js/pages/home.js and eventsFrontend-ui/js/pages/event.js,
+   and eventsFrontend-ui/css/styles.css.
 
 Rules:
 - Prices are whole cents. Format them in one function: 250000 shows as ₦2,500.

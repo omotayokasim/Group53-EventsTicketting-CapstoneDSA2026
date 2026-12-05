@@ -13,7 +13,7 @@ import { Router } from './router.js';
 import { registerApiRoutes } from './routes.js';
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const DEFAULT_PUBLIC_DIR = path.join(PROJECT_ROOT, 'public');
+const DEFAULT_PUBLIC_DIR = path.join(PROJECT_ROOT, 'eventsFrontend-ui');
 
 const MIME_TYPES = Object.freeze({
   '.html': 'text/html; charset=utf-8',

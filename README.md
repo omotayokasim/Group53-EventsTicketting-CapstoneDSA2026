@@ -143,6 +143,7 @@ Follow the "Done when" list in [docs/build-1.md](docs/build-1.md). Work on a bra
 ## Project layout
 
 ```
+eventsFrontend-ui/  browser UI: HTML, CSS and JavaScript modules
 src/domain/        plain rules: no I/O, no HTTP
 src/services/      business rules for the API, using domain rules and a repository
 src/db/           SQLite schema (constraints) and the connection
