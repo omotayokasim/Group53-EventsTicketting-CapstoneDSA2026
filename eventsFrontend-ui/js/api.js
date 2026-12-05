@@ -67,6 +67,22 @@ export function cancelBooking(reference) {
   return request(`/api/bookings/${encodeURIComponent(reference)}/cancel`, { method: 'POST' });
 }
 
+export function getCancellationQuote(reference) {
+  return request(`/api/bookings/${encodeURIComponent(reference)}/cancellation-quote`);
+}
+
+export function joinWaitlist(input) {
+  return request('/api/waitlist', { method: 'POST', body: input });
+}
+
+export function listMyWaitlistOffers() {
+  return request('/api/waitlist/offers');
+}
+
+export function acceptWaitlistOffer(id) {
+  return request(`/api/waitlist/${encodeURIComponent(id)}/accept`, { method: 'POST' });
+}
+
 export function signup(input) {
   return request('/api/auth/signup', { method: 'POST', body: input });
 }

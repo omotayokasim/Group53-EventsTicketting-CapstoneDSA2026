@@ -11,7 +11,15 @@ function queryObject(url) {
   return query;
 }
 
-export function registerApiRoutes(router, eventService, bookingService, authService, sendJson, tokenOptions) {
+export function registerApiRoutes(
+  router,
+  eventService,
+  bookingService,
+  authService,
+  waitlistService,
+  sendJson,
+  tokenOptions
+) {
   router.post('/api/auth/signup', async (request, response) => {
     sendJson(response, 201, await authService.signup(request.body));
   });
@@ -74,6 +82,15 @@ export function registerApiRoutes(router, eventService, bookingService, authServ
     sendJson(response, 200, await bookingService.getBooking(params.reference, user.id));
   });
 
+  router.get('/api/bookings/:reference/cancellation-quote', async (request, response, params) => {
+    const user = requireRole(requireUser(request, tokenOptions), 'attendee');
+    sendJson(
+      response,
+      200,
+      await bookingService.getCancellationQuote(params.reference, user.id)
+    );
+  });
+
   router.post('/api/bookings/:reference/pay', async (request, response, params) => {
     const user = requireRole(requireUser(request, tokenOptions), 'attendee');
     const booking = await bookingService.payBooking(
@@ -91,5 +108,20 @@ export function registerApiRoutes(router, eventService, bookingService, authServ
       user.id
     );
     sendJson(response, 200, booking);
+  });
+
+  router.post('/api/waitlist', async (request, response) => {
+    const user = requireRole(requireUser(request, tokenOptions), 'attendee');
+    sendJson(response, 201, await waitlistService.join(request.body, user.id));
+  });
+
+  router.get('/api/waitlist/offers', async (request, response) => {
+    const user = requireRole(requireUser(request, tokenOptions), 'attendee');
+    sendJson(response, 200, await waitlistService.listOffersForUser(user.id));
+  });
+
+  router.post('/api/waitlist/:id/accept', async (request, response, params) => {
+    const user = requireRole(requireUser(request, tokenOptions), 'attendee');
+    sendJson(response, 201, await waitlistService.acceptOffer(params.id, user.id));
   });
 }

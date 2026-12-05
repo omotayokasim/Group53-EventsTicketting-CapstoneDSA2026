@@ -1,5 +1,5 @@
 import { el } from '../ui.js';
-import { getEvent, createBooking, pay } from '../api.js';
+import { getEvent, createBooking, joinWaitlist, pay } from '../api.js';
 
 export function formatCents(cents) {
   return `₦${(cents / 100).toLocaleString('en-NG', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
@@ -42,6 +42,7 @@ async function init() {
   const ticketArea = el('div', { className: 'ticket-area' });
   const checkoutArea = el('div', { className: 'checkout-area', hidden: true });
   const statusArea = el('div', { className: 'checkout-status' });
+  const ticketStatusArea = el('div', { className: 'checkout-status' });
 
   function renderTickets() {
     const tierOptions = event.tiers.map((tier) => el('label', {
@@ -50,7 +51,6 @@ async function init() {
       el('input', {
         type: 'radio', name: 'tier', value: tier.id,
         checked: selectedTier?.id === tier.id ? true : undefined,
-        disabled: tier.seatsLeft === 0 ? true : undefined,
         onChange: () => { selectedTier = tier; renderQuantity(); }
       }),
       el('span', { className: 'tier-copy' }, [
@@ -64,6 +64,7 @@ async function init() {
       el('h2', { text: 'Choose tickets' }),
       el('fieldset', { className: 'tier-list' }, [el('legend', { text: 'Ticket tier' }), ...tierOptions]),
       el('div', { id: 'quantity-wrapper' }),
+      ticketStatusArea,
       el('div', { className: 'ticket-action-row' }, [
         el('p', { id: 'ticket-total', className: 'ticket-total', text: 'Select a tier' }),
         el('button', { id: 'continue-button', className: 'button button-primary', type: 'button', text: 'Continue to checkout' })
@@ -76,6 +77,7 @@ async function init() {
   function renderQuantity() {
     const wrapper = ticketArea.querySelector('#quantity-wrapper');
     const continueButton = ticketArea.querySelector('#continue-button');
+    continueButton.textContent = selectedTier?.seatsLeft === 0 ? 'Join waitlist' : 'Continue to checkout';
     if (!selectedTier) {
       wrapper.replaceChildren();
       continueButton.disabled = true;
@@ -83,8 +85,24 @@ async function init() {
     }
 
     if (selectedTier.seatsLeft === 0) {
-      wrapper.replaceChildren(el('p', { className: 'sold-message', text: 'This tier is sold out.' }));
-      continueButton.disabled = true;
+      const maximum = Math.min(10, selectedTier.capacity);
+      const options = Array.from({ length: maximum }, (_, index) =>
+        el('option', { value: String(index + 1), text: String(index + 1) })
+      );
+      const select = el('select', { id: 'quantity', name: 'quantity' }, options);
+      wrapper.replaceChildren(
+        el('p', { className: 'sold-message', text: 'Sold out — join the waitlist for a timed seat offer.' }),
+        el('label', { className: 'quantity-field', htmlFor: 'quantity' }, [
+          el('span', { text: 'Quantity' }), select
+        ])
+      );
+      continueButton.disabled = false;
+      select.addEventListener('change', updateTotal);
+      updateTotal();
+      function updateTotal() {
+        ticketArea.querySelector('#ticket-total').textContent =
+          `Waitlist quantity ${select.value} · ${formatCents(selectedTier.priceCents * Number(select.value))}`;
+      }
       return;
     }
 
@@ -119,25 +137,46 @@ async function init() {
     button.disabled = true;
     button.textContent = 'Reserving…';
     statusArea.replaceChildren();
+    ticketStatusArea.replaceChildren();
 
     try {
+      if (selectedTier.seatsLeft === 0) {
+        await joinWaitlist({
+          eventId,
+          tierId: selectedTier.id,
+          quantity: Number(quantitySelect.value)
+        });
+        ticketStatusArea.replaceChildren(el('p', {
+          className: 'success-message',
+          text: 'You joined the waitlist. Any seat offer will appear on your My tickets page.'
+        }));
+        button.textContent = 'Joined waitlist';
+        return;
+      }
       booking = await createBooking({ eventId, tierId: selectedTier.id, quantity: Number(quantitySelect.value) });
       ticketArea.hidden = true;
       checkoutArea.hidden = false;
       renderCheckout();
     } catch (error) {
+      if (selectedTier.seatsLeft === 0) {
+        ticketStatusArea.replaceChildren(el('p', {
+          className: 'error-message',
+          text: errorMessage(error)
+        }));
+        button.disabled = false;
+        button.textContent = 'Join waitlist';
+        return;
+      }
       statusArea.replaceChildren(el('p', { className: 'error-message', text: errorMessage(error) }));
       checkoutArea.hidden = false;
       checkoutArea.replaceChildren(el('h2', { text: 'Checkout' }), statusArea);
       button.disabled = false;
-      button.textContent = 'Continue to checkout';
+      button.textContent = selectedTier.seatsLeft === 0 ? 'Join waitlist' : 'Continue to checkout';
     }
   });
 
   function renderCheckout() {
     if (!booking) return;
-    holdSeconds = 10 * 60;
-
     const countdown = el('span', { id: 'countdown', className: 'countdown', text: '10:00' });
     const cardInput = el('input', { id: 'card-number', name: 'cardNumber', type: 'text', inputmode: 'numeric', autocomplete: 'cc-number', placeholder: '4000 0000 0000 0002', maxlength: '19', required: true });
     const form = el('form', { className: 'payment-form' }, [
@@ -184,8 +223,8 @@ async function init() {
       form
     );
 
-    countdownId = setInterval(() => {
-      holdSeconds -= 1;
+    function updateCountdown() {
+      holdSeconds = Math.max(0, Math.ceil((new Date(booking.expiresAt).getTime() - Date.now()) / 1000));
       const minutes = Math.floor(holdSeconds / 60);
       const seconds = holdSeconds % 60;
       countdown.textContent = `${minutes}:${String(seconds).padStart(2, '0')}`;
@@ -194,7 +233,9 @@ async function init() {
         countdown.textContent = 'Expired';
         form.querySelector('#pay-button').disabled = true;
       }
-    }, 1000);
+    }
+    updateCountdown();
+    countdownId = setInterval(updateCountdown, 1000);
   }
 
   root.replaceChildren(

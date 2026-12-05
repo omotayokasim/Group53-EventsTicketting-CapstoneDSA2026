@@ -49,7 +49,26 @@ function mapBooking(row) {
     quantity: row.quantity,
     priceCents: row.price_cents,
     totalCents: row.total_cents,
-    status: row.status
+    status: row.status,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+    refundCents: row.refund_cents,
+    cancelReason: row.cancel_reason
+  };
+}
+
+function mapWaitlistEntry(row) {
+  if (!row) return undefined;
+  return {
+    id: row.id,
+    eventId: row.event_id,
+    tierId: row.tier_id,
+    userId: row.user_id,
+    quantity: row.quantity,
+    status: row.status,
+    createdAt: row.created_at,
+    offerExpiresAt: row.offer_expires_at,
+    bookingReference: row.booking_reference
   };
 }
 
@@ -97,9 +116,15 @@ export function createSqliteRepository(database = createDatabase()) {
     `),
     getBookingByReference: database.prepare('SELECT * FROM bookings WHERE reference = ?'),
     listBookingsByUser: database.prepare('SELECT * FROM bookings WHERE user_id = ? ORDER BY rowid DESC'),
+    listExpiredPendingBookings: database.prepare(
+      "SELECT * FROM bookings WHERE status = 'pending' AND expires_at IS NOT NULL AND expires_at <= ? ORDER BY expires_at"
+    ),
     saveBooking: database.prepare(`
-      INSERT INTO bookings (id, reference, user_id, event_id, tier_id, quantity, price_cents, total_cents, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO bookings (
+        id, reference, user_id, event_id, tier_id, quantity, price_cents,
+        total_cents, status, created_at, expires_at, refund_cents, cancel_reason
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (id) DO UPDATE SET
         reference = excluded.reference,
         user_id = excluded.user_id,
@@ -108,20 +133,65 @@ export function createSqliteRepository(database = createDatabase()) {
         quantity = excluded.quantity,
         price_cents = excluded.price_cents,
         total_cents = excluded.total_cents,
-        status = excluded.status
+        status = excluded.status,
+        created_at = excluded.created_at,
+        expires_at = excluded.expires_at,
+        refund_cents = excluded.refund_cents,
+        cancel_reason = excluded.cancel_reason
+    `),
+    transitionBookingStatus: database.prepare(`
+      UPDATE bookings
+      SET status = ?, refund_cents = ?, cancel_reason = ?
+      WHERE reference = ? AND status = ?
+    `),
+    decrementSeats: database.prepare(
+      'UPDATE ticket_tiers SET sold = sold - ? WHERE id = ? AND sold >= ?'
+    ),
+    getWaitlistEntry: database.prepare('SELECT * FROM waitlist_entries WHERE id = ?'),
+    getActiveWaitlistEntry: database.prepare(`
+      SELECT * FROM waitlist_entries
+      WHERE tier_id = ? AND user_id = ? AND status IN ('waiting', 'offered')
+    `),
+    getNextWaitingEntry: database.prepare(`
+      SELECT * FROM waitlist_entries
+      WHERE tier_id = ? AND status = 'waiting'
+      ORDER BY created_at, rowid
+      LIMIT 1
+    `),
+    listWaitlistOffersByUser: database.prepare(`
+      SELECT * FROM waitlist_entries
+      WHERE user_id = ? AND status = 'offered'
+      ORDER BY offer_expires_at, created_at
+    `),
+    listExpiredWaitlistOffers: database.prepare(`
+      SELECT * FROM waitlist_entries
+      WHERE status = 'offered' AND offer_expires_at <= ?
+      ORDER BY offer_expires_at
+    `),
+    createWaitlistEntry: database.prepare(`
+      INSERT INTO waitlist_entries (
+        id, event_id, tier_id, user_id, quantity, status, created_at,
+        offer_expires_at, booking_reference
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `),
+    transitionWaitlistEntry: database.prepare(`
+      UPDATE waitlist_entries
+      SET status = ?, offer_expires_at = ?, booking_reference = ?
+      WHERE id = ? AND status = ?
     `)
   };
 
-  return Object.freeze({
-    async getUserById(id) {
+  const raw = Object.freeze({
+    getUserById(id) {
       return mapUser(statements.getUserById.get(id));
     },
 
-    async getUserByEmail(email) {
+    getUserByEmail(email) {
       return mapUser(statements.getUserByEmail.get(email));
     },
 
-    async createUser(user) {
+    createUser(user) {
       const result = statements.createUser.run(
         user.id,
         user.name,
@@ -135,15 +205,15 @@ export function createSqliteRepository(database = createDatabase()) {
       return { ...user };
     },
 
-    async getEvent(id) {
+    getEvent(id) {
       return mapEvent(statements.getEvent.get(id));
     },
 
-    async listEvents() {
+    listEvents() {
       return statements.listEvents.all().map(mapEvent);
     },
 
-    async saveEvent(event) {
+    saveEvent(event) {
       statements.ensureUser.run(event.organizerId, event.organizerId);
       statements.saveEvent.run(
         event.id,
@@ -158,19 +228,23 @@ export function createSqliteRepository(database = createDatabase()) {
       return { ...event };
     },
 
-    async getTier(id) {
+    getTier(id) {
       return mapTier(statements.getTier.get(id));
     },
 
-    async listTiersForEvent(eventId) {
+    listTiersForEvent(eventId) {
       return statements.listTiersForEvent.all(eventId).map(mapTier);
     },
 
-    async reserveSeats(id, quantity) {
+    reserveSeats(id, quantity) {
       return statements.reserveSeats.run(quantity, id, quantity).changes === 1;
     },
 
-    async saveTier(tier) {
+    decrementSeats(id, quantity) {
+      return statements.decrementSeats.run(quantity, id, quantity).changes === 1;
+    },
+
+    saveTier(tier) {
       statements.saveTier.run(
         tier.id,
         tier.eventId,
@@ -182,15 +256,19 @@ export function createSqliteRepository(database = createDatabase()) {
       return { ...tier };
     },
 
-    async getBookingByReference(reference) {
+    getBookingByReference(reference) {
       return mapBooking(statements.getBookingByReference.get(reference));
     },
 
-    async listBookingsByUser(userId) {
+    listBookingsByUser(userId) {
       return statements.listBookingsByUser.all(userId).map(mapBooking);
     },
 
-    async saveBooking(booking) {
+    listExpiredPendingBookings(now) {
+      return statements.listExpiredPendingBookings.all(now).map(mapBooking);
+    },
+
+    saveBooking(booking) {
       statements.ensureUser.run(booking.userId, booking.userId);
       statements.saveBooking.run(
         booking.id,
@@ -201,13 +279,175 @@ export function createSqliteRepository(database = createDatabase()) {
         booking.quantity,
         booking.priceCents,
         booking.totalCents,
-        booking.status
+        booking.status,
+        booking.createdAt ?? new Date().toISOString(),
+        booking.expiresAt ?? null,
+        booking.refundCents ?? 0,
+        booking.cancelReason ?? null
       );
       return { ...booking };
     },
 
-    close() {
-      database.close();
+    transitionBookingStatus(reference, expectedStatus, status, {
+      refundCents = 0,
+      cancelReason = null
+    } = {}) {
+      return statements.transitionBookingStatus.run(
+        status,
+        refundCents,
+        cancelReason,
+        reference,
+        expectedStatus
+      ).changes === 1;
+    },
+
+    getWaitlistEntry(id) {
+      return mapWaitlistEntry(statements.getWaitlistEntry.get(id));
+    },
+
+    getActiveWaitlistEntry(tierId, userId) {
+      return mapWaitlistEntry(statements.getActiveWaitlistEntry.get(tierId, userId));
+    },
+
+    getNextWaitingEntry(tierId) {
+      return mapWaitlistEntry(statements.getNextWaitingEntry.get(tierId));
+    },
+
+    listWaitlistOffersByUser(userId) {
+      return statements.listWaitlistOffersByUser.all(userId).map(mapWaitlistEntry);
+    },
+
+    listExpiredWaitlistOffers(now) {
+      return statements.listExpiredWaitlistOffers.all(now).map(mapWaitlistEntry);
+    },
+
+    createWaitlistEntry(entry) {
+      statements.ensureUser.run(entry.userId, entry.userId);
+      statements.createWaitlistEntry.run(
+        entry.id,
+        entry.eventId,
+        entry.tierId,
+        entry.userId,
+        entry.quantity,
+        entry.status,
+        entry.createdAt,
+        entry.offerExpiresAt ?? null,
+        entry.bookingReference ?? null
+      );
+      return { ...entry };
+    },
+
+    transitionWaitlistEntry(id, expectedStatus, status, {
+      offerExpiresAt = null,
+      bookingReference = null
+    } = {}) {
+      return statements.transitionWaitlistEntry.run(
+        status,
+        offerExpiresAt,
+        bookingReference,
+        id,
+        expectedStatus
+      ).changes === 1;
     }
   });
+
+  let operationTail = Promise.resolve();
+  function runExclusive(action) {
+    const operation = operationTail.then(action);
+    operationTail = operation.then(() => undefined, () => undefined);
+    return operation;
+  }
+
+  const repository = Object.freeze({
+    getUserById(id) {
+      return runExclusive(() => raw.getUserById(id));
+    },
+    getUserByEmail(email) {
+      return runExclusive(() => raw.getUserByEmail(email));
+    },
+    createUser(user) {
+      return runExclusive(() => raw.createUser(user));
+    },
+    getEvent(id) {
+      return runExclusive(() => raw.getEvent(id));
+    },
+    listEvents() {
+      return runExclusive(() => raw.listEvents());
+    },
+    saveEvent(event) {
+      return runExclusive(() => raw.saveEvent(event));
+    },
+    getTier(id) {
+      return runExclusive(() => raw.getTier(id));
+    },
+    listTiersForEvent(eventId) {
+      return runExclusive(() => raw.listTiersForEvent(eventId));
+    },
+    reserveSeats(id, quantity) {
+      return runExclusive(() => raw.reserveSeats(id, quantity));
+    },
+    decrementSeats(id, quantity) {
+      return runExclusive(() => raw.decrementSeats(id, quantity));
+    },
+    saveTier(tier) {
+      return runExclusive(() => raw.saveTier(tier));
+    },
+    getBookingByReference(reference) {
+      return runExclusive(() => raw.getBookingByReference(reference));
+    },
+    listBookingsByUser(userId) {
+      return runExclusive(() => raw.listBookingsByUser(userId));
+    },
+    listExpiredPendingBookings(now) {
+      return runExclusive(() => raw.listExpiredPendingBookings(now));
+    },
+    saveBooking(booking) {
+      return runExclusive(() => raw.saveBooking(booking));
+    },
+    transitionBookingStatus(reference, expectedStatus, status, options) {
+      return runExclusive(() => raw.transitionBookingStatus(reference, expectedStatus, status, options));
+    },
+    getWaitlistEntry(id) {
+      return runExclusive(() => raw.getWaitlistEntry(id));
+    },
+    getActiveWaitlistEntry(tierId, userId) {
+      return runExclusive(() => raw.getActiveWaitlistEntry(tierId, userId));
+    },
+    getNextWaitingEntry(tierId) {
+      return runExclusive(() => raw.getNextWaitingEntry(tierId));
+    },
+    listWaitlistOffersByUser(userId) {
+      return runExclusive(() => raw.listWaitlistOffersByUser(userId));
+    },
+    listExpiredWaitlistOffers(now) {
+      return runExclusive(() => raw.listExpiredWaitlistOffers(now));
+    },
+    createWaitlistEntry(entry) {
+      return runExclusive(() => raw.createWaitlistEntry(entry));
+    },
+    transitionWaitlistEntry(id, expectedStatus, status, options) {
+      return runExclusive(() => raw.transitionWaitlistEntry(id, expectedStatus, status, options));
+    },
+    withTransaction(callback) {
+      if (typeof callback !== 'function') {
+        return Promise.reject(new TypeError('A transaction callback is required.'));
+      }
+      return runExclusive(async () => {
+        database.exec('BEGIN IMMEDIATE');
+        try {
+          const result = await callback(raw);
+          database.exec('COMMIT');
+          return result;
+        } catch (error) {
+          database.exec('ROLLBACK');
+          throw error;
+        }
+      });
+    },
+    close() {
+      return runExclusive(() => database.close());
+    }
+  });
+
+  return repository;
 }

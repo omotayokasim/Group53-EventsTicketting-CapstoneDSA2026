@@ -23,5 +23,26 @@ export function createDatabase(databasePath = process.env.DATABASE_PATH ?? DEFAU
     database.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'attendee' CHECK (role IN ('attendee', 'organizer', 'staff'))");
   }
   database.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique ON users(email) WHERE email IS NOT NULL');
+
+  const bookingColumns = new Set(database.prepare('PRAGMA table_info(bookings)').all().map((column) => column.name));
+  if (!bookingColumns.has('created_at')) {
+    database.exec("ALTER TABLE bookings ADD COLUMN created_at TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.000Z'");
+  }
+  if (!bookingColumns.has('expires_at')) database.exec('ALTER TABLE bookings ADD COLUMN expires_at TEXT');
+  if (!bookingColumns.has('refund_cents')) {
+    database.exec('ALTER TABLE bookings ADD COLUMN refund_cents INTEGER NOT NULL DEFAULT 0 CHECK (refund_cents >= 0)');
+  }
+  if (!bookingColumns.has('cancel_reason')) {
+    database.exec("ALTER TABLE bookings ADD COLUMN cancel_reason TEXT CHECK (cancel_reason IN ('attendee', 'expired') OR cancel_reason IS NULL)");
+  }
+  database.exec(`
+    UPDATE bookings
+    SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+        expires_at = CASE
+          WHEN status = 'pending' THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+10 minutes')
+          ELSE expires_at
+        END
+    WHERE created_at = '1970-01-01T00:00:00.000Z'
+  `);
   return database;
 }
