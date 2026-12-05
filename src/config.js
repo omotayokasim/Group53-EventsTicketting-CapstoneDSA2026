@@ -6,5 +6,10 @@ export function loadConfig(environment = process.env) {
     throw new Error('PORT must be a whole number from 1 to 65535.');
   }
 
-  return Object.freeze({ port });
+  const authTokenSecret = environment.AUTH_TOKEN_SECRET;
+  if (typeof authTokenSecret !== 'string' || authTokenSecret.length < 32) {
+    throw new Error('AUTH_TOKEN_SECRET must be set to at least 32 characters.');
+  }
+
+  return Object.freeze({ port, authTokenSecret });
 }

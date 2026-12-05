@@ -1,16 +1,36 @@
 # Build 4 API examples
 
-Start the server with `npm start`. The examples use Bash-style variables; replace
-them with the ids and reference returned by the preceding calls if your shell
-does not support this syntax. Mutating requests use `x-user-id` to identify the
-caller. Prices are whole cents.
+Start the server with `AUTH_TOKEN_SECRET` set, then run `npm start`. The examples
+use Bash-style variables; replace them with the values returned by preceding
+calls if your shell does not support this syntax. Prices are whole cents.
+
+## Sign up and log in
+
+Create an organizer account and copy its returned token into `ORGANIZER_TOKEN`:
+
+```bash
+curl -X POST http://localhost:3000/api/auth/signup \
+  -H "content-type: application/json" \
+  -d '{"email":"organizer@example.test","password":"replace-with-a-private-password","role":"organizer"}'
+```
+
+Create an attendee account and copy its returned token into `ATTENDEE_TOKEN`:
+
+```bash
+curl -X POST http://localhost:3000/api/auth/signup \
+  -H "content-type: application/json" \
+  -d '{"email":"attendee@example.test","password":"replace-with-a-private-password","role":"attendee"}'
+```
+
+For later requests, set the shell variables to those tokens. `POST /api/auth/login`
+accepts the same email and password fields and returns a fresh token.
 
 ## Create an event
 
 ```bash
 curl -X POST http://localhost:3000/api/events \
   -H "content-type: application/json" \
-  -H "x-user-id: organizer-1" \
+  -H "Authorization: Bearer $ORGANIZER_TOKEN" \
   -d '{"title":"Lagos Tech Meetup","city":"Lagos","venue":"Civic Centre","date":"2026-12-05"}'
 ```
 
@@ -21,7 +41,7 @@ Save the returned event `id` as `EVENT_ID`.
 ```bash
 curl -X POST "http://localhost:3000/api/events/$EVENT_ID/tiers" \
   -H "content-type: application/json" \
-  -H "x-user-id: organizer-1" \
+  -H "Authorization: Bearer $ORGANIZER_TOKEN" \
   -d '{"name":"General","priceCents":1250,"capacity":3}'
 ```
 
@@ -31,7 +51,7 @@ Save the returned tier `id` as `TIER_ID`.
 
 ```bash
 curl -X POST "http://localhost:3000/api/events/$EVENT_ID/publish" \
-  -H "x-user-id: organizer-1"
+  -H "Authorization: Bearer $ORGANIZER_TOKEN"
 ```
 
 ## Search and filter events
@@ -48,7 +68,7 @@ Supported filters are `q`, `city`, `from`, `to`, `maxPriceCents`, and
 ```bash
 curl -X POST http://localhost:3000/api/bookings \
   -H "content-type: application/json" \
-  -H "x-user-id: attendee-1" \
+  -H "Authorization: Bearer $ATTENDEE_TOKEN" \
   -d "{\"eventId\":\"$EVENT_ID\",\"tierId\":\"$TIER_ID\",\"quantity\":2}"
 ```
 
@@ -59,7 +79,7 @@ Save the returned `reference` as `BOOKING_REFERENCE`.
 ```bash
 curl -X POST "http://localhost:3000/api/bookings/$BOOKING_REFERENCE/pay" \
   -H "content-type: application/json" \
-  -H "x-user-id: attendee-1" \
+  -H "Authorization: Bearer $ATTENDEE_TOKEN" \
   -d '{"decline":true}'
 ```
 
@@ -69,7 +89,7 @@ booking stays pending, so the attendee can retry:
 ```bash
 curl -X POST "http://localhost:3000/api/bookings/$BOOKING_REFERENCE/pay" \
   -H "content-type: application/json" \
-  -H "x-user-id: attendee-1" \
+  -H "Authorization: Bearer $ATTENDEE_TOKEN" \
   -d '{"decline":false}'
 ```
 
@@ -81,7 +101,7 @@ pay for it before cancelling:
 ```bash
 curl -X POST http://localhost:3000/api/bookings \
   -H "content-type: application/json" \
-  -H "x-user-id: attendee-1" \
+  -H "Authorization: Bearer $ATTENDEE_TOKEN" \
   -d "{\"eventId\":\"$EVENT_ID\",\"tierId\":\"$TIER_ID\",\"quantity\":1}"
 ```
 
@@ -94,7 +114,7 @@ PENDING_REFERENCE=paste-the-new-reference-here
 
 ```bash
 curl -X POST "http://localhost:3000/api/bookings/$PENDING_REFERENCE/cancel" \
-  -H "x-user-id: attendee-1"
+  -H "Authorization: Bearer $ATTENDEE_TOKEN"
 ```
 
 ## Unpublish the event
@@ -104,7 +124,7 @@ and new bookings are rejected:
 
 ```bash
 curl -X POST "http://localhost:3000/api/events/$EVENT_ID/unpublish" \
-  -H "x-user-id: organizer-1"
+  -H "Authorization: Bearer $ORGANIZER_TOKEN"
 ```
 
 All errors use the shape `{"error":{"code":"...","message":"..."}}`.

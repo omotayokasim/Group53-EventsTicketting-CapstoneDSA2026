@@ -2,9 +2,9 @@ import { loadConfig } from './config.js';
 import { createApp } from './http/app.js';
 import { createSqliteRepository } from './repositories/sqlite.js';
 
-const { port } = loadConfig();
+const { port, authTokenSecret } = loadConfig();
 const repository = createSqliteRepository();
-const server = createApp({ repository });
+const server = createApp({ repository, tokenSecret: authTokenSecret });
 
 server.on('close', () => repository.close());
 

@@ -176,3 +176,14 @@ npm run oversell   # 50 people try to book the last seat at the same moment
 Run `npm run oversell` before and after applying the atomic reservation fix. Before the fix, the read-check-save flow accepted all 50 booking requests, even though stale writes left `sold` at 1. After the fix, one request succeeds, 49 get `SOLD_OUT`, and `sold` remains 1; the reservation uses one atomic statement, `UPDATE ticket_tiers SET sold = sold + ? WHERE id = ? AND sold + ? <= capacity`. `test/oversell.test.js` proves the fixed behavior and fails if the fix is removed.
 
 The server's database lives in `data/ticketing.db` (set `DATABASE_PATH` to use another file). Delete the `data/` folder to start again. The schema, with its PRIMARY KEY, FOREIGN KEY, UNIQUE and CHECK constraints, is in `src/db/schema.sql`.
+
+## Build 7: authentication and the connected app
+
+The API requires `AUTH_TOKEN_SECRET`, a private value of at least 32 characters. In PowerShell, generate one and set it for the current terminal before starting the server:
+
+```powershell
+$env:AUTH_TOKEN_SECRET = node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+npm start
+```
+
+Keep this value private and do not commit it. The browser stores only the signed session token and public account details; the server stores passwords as scrypt hashes.

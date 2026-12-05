@@ -7,6 +7,7 @@ import { DomainError } from '../domain/errors.js';
 import { createMemoryRepository } from '../repositories/memory.js';
 import { createBookingService } from '../services/bookingService.js';
 import { createEventService } from '../services/eventService.js';
+import { createAuthService } from '../services/authService.js';
 import { charge } from '../lib/mockPaymentGateway.js';
 import { Router } from './router.js';
 import { registerApiRoutes } from './routes.js';
@@ -34,9 +35,11 @@ const STATUS_BY_CODE = Object.freeze({
   INVALID_JSON: 400,
   BAD_PATH: 400,
   UNAUTHENTICATED: 401,
+  INVALID_CREDENTIALS: 401,
   FORBIDDEN: 403,
   FORBIDDEN_PATH: 403,
   NOT_FOUND: 404,
+  EMAIL_TAKEN: 409,
   INVALID_TRANSITION: 409,
   SOLD_OUT: 409,
   INVALID_STATE: 409,
@@ -209,13 +212,19 @@ export function createApp(options = {}) {
   const router = options.router instanceof Router ? options.router : new Router();
   const repository = options.repository ?? createMemoryRepository();
   const paymentGateway = options.paymentGateway ?? { charge };
+  const tokenOptions = {
+    secret: options.tokenSecret,
+    expiresInSeconds: options.tokenExpiresInSeconds,
+    nowSeconds: options.tokenNowSeconds
+  };
   const eventService = createEventService(repository);
   const bookingService = createBookingService(repository, paymentGateway);
+  const authService = createAuthService(repository, tokenOptions);
 
   router.get('/health', (_request, response) => {
     sendJson(response, 200, { status: 'ok' });
   });
-  registerApiRoutes(router, eventService, bookingService, sendJson);
+  registerApiRoutes(router, eventService, bookingService, authService, sendJson, tokenOptions);
 
   return http.createServer(async (request, response) => {
     try {

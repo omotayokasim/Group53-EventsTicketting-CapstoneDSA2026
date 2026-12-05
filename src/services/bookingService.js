@@ -143,6 +143,24 @@ export function createBookingService(repository, paymentGateway) {
       await repository.saveTier(tier);
       booking.status = 'cancelled';
       return repository.saveBooking(booking);
+    },
+
+    async getBooking(reference, userId) {
+      const normalizedUserId = requiredText(userId, 'User id');
+      const normalizedReference = requiredText(reference, 'Booking reference');
+      const booking = await repository.getBookingByReference(normalizedReference);
+      if (!booking) {
+        fail('Booking was not found.', 'NOT_FOUND');
+      }
+      if (booking.userId !== normalizedUserId) {
+        fail('Only the attendee who made this booking can view it.', 'FORBIDDEN');
+      }
+      return booking;
+    },
+
+    async listBookings(userId) {
+      const normalizedUserId = requiredText(userId, 'User id');
+      return repository.listBookingsByUser(normalizedUserId);
     }
   });
 }

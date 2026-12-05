@@ -55,3 +55,9 @@
 - **Asked:** Build the plain HTML/CSS/JavaScript frontend for browsing, filtering, viewing events, reserving tickets, and completing mock checkout.
 - **Returned:** Added a responsive homepage and event detail/checkout pages, DOM helpers, mock data/API modules, whole-cents formatting, sold-out states, quantity limits, checkout countdown, and declined-card retry handling.
 - **What was wrong / changed:** The mock API is intentionally separate from the real server and keeps in-browser state only. The first draft had to ensure checkout listeners use the event id captured from the page rather than the click event object, and booking errors are rendered inside the visible checkout panel instead of being left outside the layout.
+
+## Build 7: Login, roles, and connected app
+
+- **Asked:** Add scrypt password hashing, signed expiring HS256 bearer tokens, server-side role checks, private bookings, and browser signup/login, attendee tickets, and organizer event publishing.
+- **Returned:** Added the auth service and routes, SQLite user persistence with an additive migration, token guards, authenticated fetch helpers, and account pages with loading and error states.
+- **What was wrong / changed:** The pasted implementation prompt requested `NOT_FOUND` for another attendee's booking, which conflicts with S13's explicit `FORBIDDEN` acceptance criterion. Followed S13 and updated the Build 7 prompt text. Replaced the remaining `x-user-id` test and API-example usage with bearer tokens; added tests for credential privacy, expired/edited tokens, wrong roles, and attendee booking isolation.

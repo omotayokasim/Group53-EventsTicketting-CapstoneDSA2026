@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -8,8 +9,10 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { createDatabase } from '../src/db/connection.js';
 import { createSqliteRepository } from '../src/repositories/sqlite.js';
+import { signToken } from '../src/lib/token.js';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
+const TEST_TOKEN_SECRET = 'test-secret-with-at-least-thirty-two-characters';
 
 async function getFreePort() {
   const server = createServer();
@@ -27,7 +30,12 @@ async function getFreePort() {
 function startServer(databasePath, port) {
   return spawn(process.execPath, ['src/server.js'], {
     cwd: projectRoot,
-    env: { ...process.env, DATABASE_PATH: databasePath, PORT: String(port) },
+    env: {
+      ...process.env,
+      AUTH_TOKEN_SECRET: TEST_TOKEN_SECRET,
+      DATABASE_PATH: databasePath,
+      PORT: String(port)
+    },
     stdio: 'ignore'
   });
 }
@@ -94,6 +102,37 @@ test('SQLite repository data survives closing and reopening the database', async
   }
 });
 
+test('Build 7 migrates a Build 5 users table without losing old rows', async () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'ticketing-user-migration-test-'));
+  const databasePath = path.join(directory, 'ticketing.db');
+  const legacyDatabase = new DatabaseSync(databasePath);
+  legacyDatabase.exec(`
+    CREATE TABLE users (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL CHECK (length(trim(name)) > 0)
+    );
+    INSERT INTO users (id, name) VALUES ('legacy-user', 'Legacy User');
+  `);
+  legacyDatabase.close();
+
+  const repository = createSqliteRepository(createDatabase(databasePath));
+  try {
+    const newUser = {
+      id: 'new-user',
+      email: 'new@example.test',
+      name: 'new@example.test',
+      passwordHash: 'scrypt-hash',
+      role: 'attendee'
+    };
+    await repository.createUser(newUser);
+    assert.equal((await repository.getUserById('legacy-user')).role, 'attendee');
+    assert.equal((await repository.getUserByEmail(newUser.email)).id, newUser.id);
+  } finally {
+    repository.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('seed script can run twice without duplicating seed data', () => {
   const directory = mkdtempSync(path.join(tmpdir(), 'ticketing-seed-test-'));
   const databasePath = path.join(directory, 'ticketing.db');
@@ -132,7 +171,14 @@ test('server data survives restarting the actual HTTP server process', async () 
     await waitForServer(server, baseUrl);
     const createdResponse = await fetch(`${baseUrl}/api/events`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-user-id': 'restart-organizer' },
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${signToken({
+          id: 'restart-organizer',
+          email: 'restart-organizer@example.test',
+          role: 'organizer'
+        }, { secret: TEST_TOKEN_SECRET })}`
+      },
       body: JSON.stringify({
         title: 'Restarted Event',
         city: 'Lagos',
@@ -145,13 +191,26 @@ test('server data survives restarting the actual HTTP server process', async () 
 
     const tierResponse = await fetch(`${baseUrl}/api/events/${event.id}/tiers`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-user-id': 'restart-organizer' },
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${signToken({
+          id: 'restart-organizer',
+          email: 'restart-organizer@example.test',
+          role: 'organizer'
+        }, { secret: TEST_TOKEN_SECRET })}`
+      },
       body: JSON.stringify({ name: 'General', priceCents: 1250, capacity: 10 })
     });
     assert.equal(tierResponse.status, 201);
     const publishResponse = await fetch(`${baseUrl}/api/events/${event.id}/publish`, {
       method: 'POST',
-      headers: { 'x-user-id': 'restart-organizer' }
+      headers: {
+        authorization: `Bearer ${signToken({
+          id: 'restart-organizer',
+          email: 'restart-organizer@example.test',
+          role: 'organizer'
+        }, { secret: TEST_TOKEN_SECRET })}`
+      }
     });
     assert.equal(publishResponse.status, 200);
 

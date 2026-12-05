@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createApp } from '../src/http/app.js';
 import { charge } from '../src/lib/mockPaymentGateway.js';
+import { signToken } from '../src/lib/token.js';
+
+const TEST_TOKEN_SECRET = 'test-secret-with-at-least-thirty-two-characters';
 
 async function startTestServer(options) {
-  const server = createApp(options);
+  const server = createApp({ tokenSecret: TEST_TOKEN_SECRET, ...options });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
@@ -20,7 +23,11 @@ async function startTestServer(options) {
 async function requestJson(baseUrl, pathname, { method = 'GET', userId, body } = {}) {
   const headers = {};
   if (userId !== undefined) {
-    headers['x-user-id'] = userId;
+    const role = userId.toLowerCase().includes('organizer') ? 'organizer' : 'attendee';
+    const token = signToken({ id: userId, email: `${userId}@example.test`, role }, {
+      secret: TEST_TOKEN_SECRET
+    });
+    headers.authorization = `Bearer ${token}`;
   }
   if (body !== undefined) {
     headers['content-type'] = 'application/json';
@@ -79,7 +86,7 @@ test('event routes create, publish, search, and validate user identity', async (
       }
     });
     assertError(missingIdentity, 401, 'UNAUTHENTICATED');
-    assert.equal(missingIdentity.body.error.message, 'The x-user-id header is required.');
+    assert.equal(missingIdentity.body.error.message, 'A valid bearer token is required.');
 
     const created = await requestJson(server.baseUrl, '/api/events', {
       method: 'POST',
