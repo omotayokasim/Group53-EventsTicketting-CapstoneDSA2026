@@ -35,6 +35,7 @@ export function createDatabase(databasePath = process.env.DATABASE_PATH ?? DEFAU
   if (!bookingColumns.has('cancel_reason')) {
     database.exec("ALTER TABLE bookings ADD COLUMN cancel_reason TEXT CHECK (cancel_reason IN ('attendee', 'expired') OR cancel_reason IS NULL)");
   }
+  if (!bookingColumns.has('checked_in_at')) database.exec('ALTER TABLE bookings ADD COLUMN checked_in_at TEXT');
   database.exec(`
     UPDATE bookings
     SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),

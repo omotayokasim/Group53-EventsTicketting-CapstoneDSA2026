@@ -267,9 +267,93 @@ test('static files are served and paths outside public are forbidden', async () 
 
 test('loadConfig defaults to port 3000 and validates PORT', () => {
   const secret = 'test-secret-with-at-least-thirty-two-characters';
-  assert.equal(loadConfig({ AUTH_TOKEN_SECRET: secret }).port, 3000);
-  assert.equal(loadConfig({ PORT: '4400', AUTH_TOKEN_SECRET: secret }).port, 4400);
-  assert.throws(() => loadConfig({ PORT: 'nope', AUTH_TOKEN_SECRET: secret }), /PORT/);
-  assert.throws(() => loadConfig({ PORT: '0', AUTH_TOKEN_SECRET: secret }), /PORT/);
+  const ticketSecret = 'different-ticket-secret-with-at-least-32-characters';
+  assert.equal(loadConfig({
+    AUTH_TOKEN_SECRET: secret,
+    TICKET_TOKEN_SECRET: ticketSecret
+  }).port, 3000);
+  assert.equal(loadConfig({
+    PORT: '4400',
+    AUTH_TOKEN_SECRET: secret,
+    TICKET_TOKEN_SECRET: ticketSecret
+  }).port, 4400);
+  assert.throws(() => loadConfig({
+    PORT: 'nope',
+    AUTH_TOKEN_SECRET: secret,
+    TICKET_TOKEN_SECRET: ticketSecret
+  }), /PORT/);
+  assert.throws(() => loadConfig({
+    PORT: '0',
+    AUTH_TOKEN_SECRET: secret,
+    TICKET_TOKEN_SECRET: ticketSecret
+  }), /PORT/);
   assert.throws(() => loadConfig({}), /AUTH_TOKEN_SECRET/);
+  assert.throws(() => loadConfig({ AUTH_TOKEN_SECRET: secret }), /TICKET_TOKEN_SECRET/);
+  assert.throws(() => loadConfig({
+    AUTH_TOKEN_SECRET: secret,
+    TICKET_TOKEN_SECRET: secret
+  }), /different/);
+});
+
+test('security headers are applied to API and static responses', async () => {
+  const app = createApp();
+  const server = await startTestServer(app);
+
+  try {
+    const response = await fetch(`${server.baseUrl}/health`);
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(response.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+    const policy = response.headers.get('content-security-policy');
+    assert.match(policy, /script-src 'self'/);
+    assert.doesNotMatch(policy, /unsafe-inline/);
+
+    const staticResponse = await fetch(`${server.baseUrl}/checkin.html`);
+    assert.equal(staticResponse.status, 200);
+    assert.ok(staticResponse.headers.get('content-security-policy'));
+  } finally {
+    await server.close();
+  }
+});
+
+test('login attempts are rate limited per client IP', async () => {
+  const app = createApp({ loginRateLimit: 1, rateLimitWindowMs: 60_000 });
+  const server = await startTestServer(app);
+
+  try {
+    const options = {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({})
+    };
+    const first = await fetch(`${server.baseUrl}/api/auth/login`, options);
+    assert.equal(first.status, 400);
+
+    const second = await fetch(`${server.baseUrl}/api/auth/login`, options);
+    assert.equal(second.status, 429);
+    assert.equal((await second.json()).error.code, 'RATE_LIMITED');
+    assert.ok(Number(second.headers.get('retry-after')) > 0);
+  } finally {
+    await server.close();
+  }
+});
+
+test('check-in attempts are rate limited per client IP', async () => {
+  const app = createApp({ checkinRateLimit: 1, rateLimitWindowMs: 60_000 });
+  const server = await startTestServer(app);
+
+  try {
+    const options = {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({})
+    };
+    const first = await fetch(`${server.baseUrl}/api/checkin`, options);
+    assert.equal(first.status, 401);
+
+    const second = await fetch(`${server.baseUrl}/api/checkin`, options);
+    assert.equal(second.status, 429);
+    assert.equal((await second.json()).error.code, 'RATE_LIMITED');
+  } finally {
+    await server.close();
+  }
 });

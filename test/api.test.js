@@ -7,9 +7,14 @@ import { createMemoryRepository } from '../src/repositories/memory.js';
 import { createEventService } from '../src/services/eventService.js';
 
 const TEST_TOKEN_SECRET = 'test-secret-with-at-least-thirty-two-characters';
+const TEST_TICKET_TOKEN_SECRET = 'different-test-ticket-secret-with-32-characters';
 
 async function startTestServer(options) {
-  const server = createApp({ tokenSecret: TEST_TOKEN_SECRET, ...options });
+  const server = createApp({
+    tokenSecret: TEST_TOKEN_SECRET,
+    ticketTokenSecret: TEST_TICKET_TOKEN_SECRET,
+    ...options
+  });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);

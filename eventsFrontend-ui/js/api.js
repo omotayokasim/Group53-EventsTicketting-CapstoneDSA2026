@@ -99,6 +99,10 @@ export function listMyBookings() {
   return request('/api/bookings');
 }
 
+export function checkInTicket(input) {
+  return request('/api/checkin', { method: 'POST', body: input });
+}
+
 export function createEvent(input) {
   return request('/api/events', { method: 'POST', body: input });
 }

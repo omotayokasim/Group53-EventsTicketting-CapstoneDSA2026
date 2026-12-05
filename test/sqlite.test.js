@@ -13,6 +13,7 @@ import { signToken } from '../src/lib/token.js';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 const TEST_TOKEN_SECRET = 'test-secret-with-at-least-thirty-two-characters';
+const TEST_TICKET_TOKEN_SECRET = 'different-test-ticket-secret-with-32-characters';
 
 async function getFreePort() {
   const server = createServer();
@@ -33,6 +34,7 @@ function startServer(databasePath, port) {
     env: {
       ...process.env,
       AUTH_TOKEN_SECRET: TEST_TOKEN_SECRET,
+      TICKET_TOKEN_SECRET: TEST_TICKET_TOKEN_SECRET,
       DATABASE_PATH: databasePath,
       PORT: String(port)
     },
@@ -197,12 +199,69 @@ test('Build 8 adds expiry and refund fields to existing bookings without losing 
     assert.ok(booking.expires_at);
     assert.equal(booking.refund_cents, 0);
     assert.equal(booking.cancel_reason, null);
+    assert.equal(booking.checked_in_at, null);
     assert.ok(migratedDatabase.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'waitlist_entries'"
     ).get());
   } finally {
     migratedDatabase.close();
     rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('SQLite check-in is a single conditional update that admits only one concurrent scan', async () => {
+  const repository = createSqliteRepository(createDatabase(':memory:'));
+  try {
+    await repository.saveEvent({
+      id: 'checkin-sqlite-event',
+      organizerId: 'checkin-organizer',
+      title: 'SQLite Check-in',
+      city: 'Lagos',
+      venue: 'Hall',
+      date: '2027-06-15',
+      status: 'published',
+      published: true
+    });
+    await repository.saveTier({
+      id: 'checkin-sqlite-tier',
+      eventId: 'checkin-sqlite-event',
+      name: 'General',
+      priceCents: 500,
+      capacity: 2,
+      sold: 1
+    });
+    await repository.saveBooking({
+      id: 'checkin-sqlite-booking',
+      reference: 'CHECKIN-SQLITE-REF',
+      userId: 'checkin-attendee',
+      eventId: 'checkin-sqlite-event',
+      tierId: 'checkin-sqlite-tier',
+      quantity: 1,
+      priceCents: 500,
+      totalCents: 500,
+      status: 'paid',
+      checkedInAt: null
+    });
+
+    const results = await Promise.all([
+      repository.checkInBooking(
+        'CHECKIN-SQLITE-REF',
+        'checkin-sqlite-event',
+        '2027-06-15T12:00:00.000Z'
+      ),
+      repository.checkInBooking(
+        'CHECKIN-SQLITE-REF',
+        'checkin-sqlite-event',
+        '2027-06-15T12:00:01.000Z'
+      )
+    ]);
+
+    assert.equal(results.filter(Boolean).length, 1);
+    const booking = await repository.getBookingByReference('CHECKIN-SQLITE-REF');
+    assert.equal(booking.status, 'checked_in');
+    assert.ok(booking.checkedInAt);
+  } finally {
+    await repository.close();
   }
 });
 

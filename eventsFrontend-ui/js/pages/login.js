@@ -17,7 +17,12 @@ function setBusy(form, busy, idleText) {
 }
 
 function redirectForRole(role) {
-  window.location.assign(role === 'organizer' ? '/organizer.html' : '/tickets.html');
+  const destination = role === 'organizer'
+    ? '/organizer.html'
+    : role === 'staff'
+      ? '/checkin.html'
+      : '/tickets.html';
+  window.location.assign(destination);
 }
 
 loginForm.addEventListener('submit', async (event) => {

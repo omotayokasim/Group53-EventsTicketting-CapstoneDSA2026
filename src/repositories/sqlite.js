@@ -40,7 +40,7 @@ function mapTier(row) {
 
 function mapBooking(row) {
   if (!row) return undefined;
-  return {
+  const booking = {
     id: row.id,
     reference: row.reference,
     userId: row.user_id,
@@ -55,6 +55,8 @@ function mapBooking(row) {
     refundCents: row.refund_cents,
     cancelReason: row.cancel_reason
   };
+  if (row.checked_in_at) booking.checkedInAt = row.checked_in_at;
+  return booking;
 }
 
 function mapWaitlistEntry(row) {
@@ -122,9 +124,10 @@ export function createSqliteRepository(database = createDatabase()) {
     saveBooking: database.prepare(`
       INSERT INTO bookings (
         id, reference, user_id, event_id, tier_id, quantity, price_cents,
-        total_cents, status, created_at, expires_at, refund_cents, cancel_reason
+        total_cents, status, created_at, expires_at, refund_cents, cancel_reason,
+        checked_in_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (id) DO UPDATE SET
         reference = excluded.reference,
         user_id = excluded.user_id,
@@ -137,12 +140,18 @@ export function createSqliteRepository(database = createDatabase()) {
         created_at = excluded.created_at,
         expires_at = excluded.expires_at,
         refund_cents = excluded.refund_cents,
-        cancel_reason = excluded.cancel_reason
+        cancel_reason = excluded.cancel_reason,
+        checked_in_at = excluded.checked_in_at
     `),
     transitionBookingStatus: database.prepare(`
       UPDATE bookings
       SET status = ?, refund_cents = ?, cancel_reason = ?
       WHERE reference = ? AND status = ?
+    `),
+    checkInBooking: database.prepare(`
+      UPDATE bookings
+      SET status = 'checked_in', checked_in_at = ?
+      WHERE reference = ? AND event_id = ? AND status = 'paid'
     `),
     decrementSeats: database.prepare(
       'UPDATE ticket_tiers SET sold = sold - ? WHERE id = ? AND sold >= ?'
@@ -283,7 +292,8 @@ export function createSqliteRepository(database = createDatabase()) {
         booking.createdAt ?? new Date().toISOString(),
         booking.expiresAt ?? null,
         booking.refundCents ?? 0,
-        booking.cancelReason ?? null
+        booking.cancelReason ?? null,
+        booking.checkedInAt ?? null
       );
       return { ...booking };
     },
@@ -298,6 +308,14 @@ export function createSqliteRepository(database = createDatabase()) {
         cancelReason,
         reference,
         expectedStatus
+      ).changes === 1;
+    },
+
+    checkInBooking(reference, eventId, checkedInAt) {
+      return statements.checkInBooking.run(
+        checkedInAt,
+        reference,
+        eventId
       ).changes === 1;
     },
 
@@ -406,6 +424,9 @@ export function createSqliteRepository(database = createDatabase()) {
     },
     transitionBookingStatus(reference, expectedStatus, status, options) {
       return runExclusive(() => raw.transitionBookingStatus(reference, expectedStatus, status, options));
+    },
+    checkInBooking(reference, eventId, checkedInAt) {
+      return runExclusive(() => raw.checkInBooking(reference, eventId, checkedInAt));
     },
     getWaitlistEntry(id) {
       return runExclusive(() => raw.getWaitlistEntry(id));

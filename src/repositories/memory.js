@@ -128,6 +128,16 @@ export function createMemoryRepository() {
       return true;
     },
 
+    checkInBooking(reference, eventId, checkedInAt) {
+      const booking = bookingsByReference.get(reference);
+      if (!booking || booking.eventId !== eventId || booking.status !== 'paid') {
+        return false;
+      }
+      booking.status = 'checked_in';
+      booking.checkedInAt = checkedInAt;
+      return true;
+    },
+
     getWaitlistEntry(id) {
       const entry = waitlistEntries.get(id);
       return entry ? { ...entry } : undefined;
@@ -249,6 +259,9 @@ export function createMemoryRepository() {
     saveBooking(booking) { return runExclusive(() => raw.saveBooking(booking)); },
     transitionBookingStatus(reference, expectedStatus, status, options) {
       return runExclusive(() => raw.transitionBookingStatus(reference, expectedStatus, status, options));
+    },
+    checkInBooking(reference, eventId, checkedInAt) {
+      return runExclusive(() => raw.checkInBooking(reference, eventId, checkedInAt));
     },
     getWaitlistEntry(id) { return runExclusive(() => raw.getWaitlistEntry(id)); },
     getActiveWaitlistEntry(tierId, userId) {

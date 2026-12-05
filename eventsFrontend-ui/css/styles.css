@@ -120,6 +120,8 @@ button, a { cursor: pointer; }
 .booking-row h2 { margin: 0 0 6px; font-size: 20px; }
 .booking-row .eyebrow { margin-bottom: 5px; }
 .booking-meta { margin: 0; color: var(--muted); }
+.ticket-qr { display: flex; align-items: center; gap: 16px; margin-top: 16px; }
+.ticket-qr canvas { width: 160px; height: 160px; image-rendering: pixelated; background: white; }
 .booking-state { color: var(--muted); font-size: 13px; font-weight: 800; text-transform: capitalize; }
 .empty-state { border-top: 1px solid var(--line); padding: 24px 0; color: var(--muted); }
 .organizer-section { max-width: 620px; margin-bottom: 34px; }

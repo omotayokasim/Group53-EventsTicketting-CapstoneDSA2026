@@ -16,7 +16,7 @@ We are to build a full-stack ticketing platform over nine Build sessions, using 
 |---|---|
 | **Organizer** | Create, edit and publish events and ticket tiers. See bookings for their own events only. |
 | **Attendee** | Browse and search events, book tickets, pay (mock payment), cancel and get a refund, join waitlists, see their own tickets. |
-| **Staff** | Scan tickets at the door for events they are assigned to. Nothing else. |
+| **Staff** | Check in paid tickets for the selected event. Nothing else. |
 
 The finished project has a website (HTML, CSS, JavaScript), a JavaScript API, and a database. Payments are simulated: no real money moves.
 
@@ -180,11 +180,14 @@ The server's database lives in `data/ticketing.db` (set `DATABASE_PATH` to use a
 
 ## Build 7: authentication and the connected app
 
-The API requires `AUTH_TOKEN_SECRET`, a private value of at least 32 characters. In PowerShell, generate one and set it for the current terminal before starting the server:
+The API requires two different private secrets, each at least 32 characters: `AUTH_TOKEN_SECRET` for login tokens and `TICKET_TOKEN_SECRET` for ticket codes. Generate them separately in PowerShell before starting the server:
 
 ```powershell
 $env:AUTH_TOKEN_SECRET = node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+$env:TICKET_TOKEN_SECRET = node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
 npm start
 ```
+
+Never commit either secret. See [.env.example](./.env.example) for the required variable names and [docs/security-checklist.md](./docs/security-checklist.md) for the security controls.
 
 Keep this value private and do not commit it. The browser stores only the signed session token and public account details; the server stores passwords as scrypt hashes.
