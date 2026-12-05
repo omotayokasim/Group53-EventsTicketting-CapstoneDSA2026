@@ -26,6 +26,7 @@ Criteria: see [Build 2](build-2.md). They must now also pass through the API.
 ### S04: As an organizer, I want to publish and unpublish an event, so that I control when it goes public
 
 Criteria: see [Build 2](build-2.md). They must now also pass through the API.
+Unpublish with `POST /api/events/:id/unpublish`.
 
 ### S05: As an attendee, I want to search, filter and sort published events, so that I can find one I like
 
@@ -76,8 +77,8 @@ Build a working REST API that keeps its data in memory.
    decline when asked. It never sees a card number.
 
 4. Routes, with the same error shape as /health:
-   - POST /api/events and POST /api/events/:id/tiers
-   - POST /api/events/:id/publish
+    - POST /api/events and POST /api/events/:id/tiers
+    - POST /api/events/:id/publish and POST /api/events/:id/unpublish
    - GET /api/events (search, filter and sort through query parameters)
    - POST /api/bookings (book tickets from a tier)
    - POST /api/bookings/:reference/pay (success, or PAYMENT_DECLINED)

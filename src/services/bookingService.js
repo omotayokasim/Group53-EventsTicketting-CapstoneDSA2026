@@ -53,9 +53,6 @@ export function createBookingService(repository, paymentGateway) {
       if (!tier || tier.eventId !== eventId) {
         fail('Ticket tier was not found for this event.', 'NOT_FOUND');
       }
-      if (tier.capacity - tier.sold < quantity) {
-        fail('There are not enough tickets remaining.', 'SOLD_OUT');
-      }
 
       const totalCents = tier.priceCents * quantity;
       if (!Number.isSafeInteger(totalCents)) {
@@ -74,6 +71,10 @@ export function createBookingService(repository, paymentGateway) {
         fail('Could not generate a unique booking reference.', 'REFERENCE_COLLISION');
       }
 
+      if (!await repository.reserveSeats(tier.id, quantity)) {
+        fail('There are not enough tickets remaining.', 'SOLD_OUT');
+      }
+
       const booking = {
         id: newId(),
         reference,
@@ -86,8 +87,6 @@ export function createBookingService(repository, paymentGateway) {
         status: 'pending'
       };
 
-      tier.sold += quantity;
-      await repository.saveTier(tier);
       return repository.saveBooking(booking);
     },
 

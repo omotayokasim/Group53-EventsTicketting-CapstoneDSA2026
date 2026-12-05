@@ -46,6 +46,15 @@
 - **Given** a draft event with no ticket tiers
   **When** the organizer publishes it
   **Then** the request is rejected with `INVALID_STATE` and the event remains hidden.
+- **Given** a published event
+  **When** its organizer unpublishes it
+  **Then** it returns to draft status and is hidden from the public list.
+- **Given** an unpublished event
+  **When** an attendee tries to book it
+  **Then** the request is rejected with `INVALID_STATE`.
+- **Given** an event owned by someone else
+  **When** a user tries to unpublish it
+  **Then** the request is rejected with `FORBIDDEN` and the event remains published.
 
 
 ### S05: As an attendee, I want to search, filter and sort published events, so that I can find one I like
