@@ -180,14 +180,27 @@ The server's database lives in `data/ticketing.db` (set `DATABASE_PATH` to use a
 
 ## Build 7: authentication and the connected app
 
-The API requires two different private secrets, each at least 32 characters: `AUTH_TOKEN_SECRET` for login tokens and `TICKET_TOKEN_SECRET` for ticket codes. Generate them separately in PowerShell before starting the server:
+The API requires two different private secrets, each at least 32 characters: `AUTH_TOKEN_SECRET` for login tokens and `TICKET_TOKEN_SECRET` for ticket codes. For local development, create a root `.env` file once; `npm start` loads it using Node's built-in environment-file support. The file is ignored by Git. Generate and save both secrets as follows:
 
 ```powershell
-$env:AUTH_TOKEN_SECRET = node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
-$env:TICKET_TOKEN_SECRET = node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+if (Test-Path .env) {
+  throw ".env already exists. Keep its values; do not overwrite or regenerate them."
+}
+
+$authSecret = node -p "require('node:crypto').randomBytes(32).toString('base64url')"
+if ($LASTEXITCODE -ne 0) { throw "Could not generate AUTH_TOKEN_SECRET." }
+$ticketSecret = node -p "require('node:crypto').randomBytes(32).toString('base64url')"
+if ($LASTEXITCODE -ne 0) { throw "Could not generate TICKET_TOKEN_SECRET." }
+if ($authSecret -eq $ticketSecret) { throw "The secrets must be different." }
+
+@(
+  "AUTH_TOKEN_SECRET=$authSecret"
+  "TICKET_TOKEN_SECRET=$ticketSecret"
+) | Set-Content -Path .env -Encoding ascii
+
 npm start
 ```
 
-Never commit either secret. See [.env.example](./.env.example) for the required variable names and [docs/security-checklist.md](./docs/security-checklist.md) for the security controls.
+The values are generated once and remain stable across restarts, so existing login tokens and ticket QR codes continue to verify. If `.env` already exists, preserve its values rather than running the generation commands again. Never commit either secret. See [.env.example](./.env.example) for the required variable names and [docs/security-checklist.md](./docs/security-checklist.md) for the security controls. In production, provide both secrets through the hosting environment or secret manager instead of relying on a local `.env` file.
 
 Keep this value private and do not commit it. The browser stores only the signed session token and public account details; the server stores passwords as scrypt hashes.

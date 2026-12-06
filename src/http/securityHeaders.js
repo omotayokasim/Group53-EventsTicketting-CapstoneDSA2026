@@ -12,7 +12,8 @@ const SECURITY_HEADERS = Object.freeze({
     "frame-ancestors 'none'"
   ].join('; '),
   'x-content-type-options': 'nosniff',
-  'referrer-policy': 'strict-origin-when-cross-origin'
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'permissions-policy': 'camera=(self)'
 });
 
 export function applySecurityHeaders(response) {

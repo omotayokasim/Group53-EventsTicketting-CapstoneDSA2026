@@ -1,8 +1,17 @@
 # Build 4 API examples
 
-Start the server with `AUTH_TOKEN_SECRET` set, then run `npm start`. The examples
-use Bash-style variables; replace them with the values returned by preceding
-calls if your shell does not support this syntax. Prices are whole cents.
+Before starting the server, provide both `AUTH_TOKEN_SECRET` and
+`TICKET_TOKEN_SECRET`. Each must be at least 32 characters, and they must be
+different. For local development, create a root `.env` file with stable,
+independently generated values; `npm start` loads it using Node's built-in
+environment-file support. Do not generate new values on every restart or commit
+the `.env` file. In production, provide both values through the hosting
+environment or secret manager. See the Build 7 section of
+[README.md](../README.md) for the PowerShell setup steps.
+
+The examples use Bash-style variables; replace them with the values returned
+by preceding calls if your shell does not support this syntax. Prices are
+whole cents.
 
 ## Sign up and log in
 

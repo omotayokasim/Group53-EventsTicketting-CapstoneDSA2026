@@ -115,6 +115,11 @@ button, a { cursor: pointer; }
 .form-status { min-height: 24px; margin: 0; color: var(--muted); }
 .account-forms > .form-status { grid-column: 1 / -1; }
 .inline-button { display: inline-flex; align-items: center; margin-top: 14px; text-decoration: none; }
+.camera-scanner { display: grid; gap: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); padding: 16px; }
+.camera-scanner h2 { margin: 0; font-size: 18px; }
+.camera-preview { display: block; width: min(100%, 480px); aspect-ratio: 4 / 3; border-radius: 8px; background: var(--ink); object-fit: cover; }
+.camera-preview[hidden] { display: none; }
+.camera-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .booking-list { display: grid; gap: 0; border-top: 1px solid var(--line); }
 .booking-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; border-bottom: 1px solid var(--line); padding: 22px 4px; }
 .booking-row h2 { margin: 0 0 6px; font-size: 20px; }

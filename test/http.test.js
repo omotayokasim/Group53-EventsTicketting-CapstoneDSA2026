@@ -77,6 +77,10 @@ test('default static root serves frontend files from eventsFrontend-ui', async (
     const homeScript = await fetch(`${server.baseUrl}/js/pages/home.js`);
     assert.equal(homeScript.status, 200);
     assert.match(await homeScript.text(), /listEvents/);
+
+    const cameraScanner = await fetch(`${server.baseUrl}/js/cameraQrScanner.js`);
+    assert.equal(cameraScanner.status, 200);
+    assert.match(await cameraScanner.text(), /BarcodeDetector/);
   } finally {
     await server.close();
   }
@@ -303,6 +307,7 @@ test('security headers are applied to API and static responses', async () => {
     const response = await fetch(`${server.baseUrl}/health`);
     assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(response.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+    assert.equal(response.headers.get('permissions-policy'), 'camera=(self)');
     const policy = response.headers.get('content-security-policy');
     assert.match(policy, /script-src 'self'/);
     assert.doesNotMatch(policy, /unsafe-inline/);
