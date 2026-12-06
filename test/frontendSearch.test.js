@@ -16,7 +16,7 @@ test('homepage search criteria include inclusive date bounds and availability', 
     city: 'Lagos',
     from: '2026-12-01',
     to: '2026-12-31',
-    maxPriceCents: '12500',
+    maxPriceNaira: '125.00',
     onlyAvailable: 'true',
     sortBy: 'price'
   })), {
@@ -36,7 +36,7 @@ test('empty date and price filters are omitted and availability defaults off', (
     city: '',
     from: '',
     to: '',
-    maxPriceCents: '',
+    maxPriceNaira: '',
     onlyAvailable: null,
     sortBy: 'date'
   })), {
@@ -48,4 +48,19 @@ test('empty date and price filters are omitted and availability defaults off', (
     onlyAvailable: false,
     sortBy: 'date'
   });
+});
+
+test('invalid homepage price input fails validation before searching', () => {
+  assert.throws(
+    () => readEventSearchCriteria(formData({
+      q: '',
+      city: '',
+      from: '',
+      to: '',
+      maxPriceNaira: '12.345',
+      onlyAvailable: null,
+      sortBy: 'date'
+    })),
+    /Maximum price must be a non-negative Naira amount/
+  );
 });

@@ -9,13 +9,14 @@
   <body>
     <header class="site-header">
       <a class="brand" href="/index.html" aria-label="Ticketly home">Ticketly</a>
-      <nav aria-label="Primary">
+      <nav aria-label="Primary" data-primary-navigation>
         <a href="/index.html">Browse events</a>
         <a href="/tickets.html">My tickets</a>
         <a href="/login.html">Sign in</a>
       </nav>
     </header>
     <main id="event-root" class="page-shell" aria-live="polite"></main>
+    <script type="module" src="/js/navigation.js"></script>
     <script type="module" src="/js/pages/event.js"></script>
   </body>
 </html>

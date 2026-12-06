@@ -18,6 +18,7 @@ import { charge, refund } from '../lib/mockPaymentGateway.js';
 import { applySecurityHeaders } from './securityHeaders.js';
 import { Router } from './router.js';
 import { registerApiRoutes } from './routes.js';
+import { openApiDocument } from './openapi.js';
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const DEFAULT_PUBLIC_DIR = path.join(PROJECT_ROOT, 'eventsFrontend-ui');
@@ -64,6 +65,7 @@ const STATUS_BY_CODE = Object.freeze({
   BOOKING_CANCELLED: 409,
   RATE_LIMITED: 429,
   PAYMENT_DECLINED: 402,
+  PAYMENT_IDEMPOTENCY_CONFLICT: 409,
   PAYMENT_GATEWAY_ERROR: 502,
   REFUND_GATEWAY_ERROR: 502,
   INVENTORY_ERROR: 500,
@@ -280,6 +282,9 @@ export function createApp(options = {}) {
 
   router.get('/health', (_request, response) => {
     sendJson(response, 200, { status: 'ok' });
+  });
+  router.get('/openapi.json', (_request, response) => {
+    sendJson(response, 200, openApiDocument);
   });
   registerApiRoutes(
     router,

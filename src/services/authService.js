@@ -31,8 +31,18 @@ function requirePassword(value) {
   return value;
 }
 
+function normalizeName(value, email) {
+  if (value === undefined) return email;
+  if (typeof value !== 'string') fail('Name must be a non-empty string of at most 100 characters.');
+  const name = value.trim();
+  if (name.length === 0 || name.length > 100) {
+    fail('Name must be a non-empty string of at most 100 characters.');
+  }
+  return name;
+}
+
 function publicUser(user) {
-  return { id: user.id, email: user.email, role: user.role };
+  return { id: user.id, name: user.name ?? user.email, email: user.email, role: user.role };
 }
 
 export function createAuthService(repository, tokenOptions = {}) {
@@ -49,6 +59,7 @@ export function createAuthService(repository, tokenOptions = {}) {
       requireRecord(input, 'Signup');
       const email = normalizeEmail(input.email);
       const password = requirePassword(input.password);
+      const name = normalizeName(input.name, email);
       const role = input.role ?? 'attendee';
       if (!ROLES.has(role)) fail('Role must be attendee, organizer, or staff.');
 
@@ -59,7 +70,7 @@ export function createAuthService(repository, tokenOptions = {}) {
       const user = {
         id: newId(),
         email,
-        name: email,
+        name,
         passwordHash: await hashPassword(password),
         role
       };

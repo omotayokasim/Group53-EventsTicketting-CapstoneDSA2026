@@ -293,6 +293,236 @@ test('organizers can unpublish events, hiding them and preventing new bookings',
   }
 });
 
+test('organizers can edit their events and tiers and view only their event bookings', async () => {
+  const repository = createMemoryRepository();
+  await repository.createUser({
+    id: 'attendee-1',
+    name: 'Ada Attendee',
+    email: 'ada@example.test',
+    passwordHash: 'not-used-by-this-test',
+    role: 'attendee'
+  });
+  const server = await startTestServer({ repository });
+
+  try {
+    const created = await requestJson(server.baseUrl, '/api/events', {
+      method: 'POST',
+      userId: 'organizer-1',
+      body: {
+        title: 'Original Event',
+        city: 'Lagos',
+        venue: 'Civic Centre',
+        date: '2027-06-15'
+      }
+    });
+    const eventId = created.body.id;
+    const tier = await requestJson(server.baseUrl, `/api/events/${eventId}/tiers`, {
+      method: 'POST',
+      userId: 'organizer-1',
+      body: { name: 'General', priceCents: 500, capacity: 4 }
+    });
+    const tierId = tier.body.id;
+
+    const ownEvents = await requestJson(server.baseUrl, '/api/organizer/events', {
+      userId: 'organizer-1'
+    });
+    assert.equal(ownEvents.statusCode, 200);
+    assert.equal(ownEvents.body.length, 1);
+    assert.equal(ownEvents.body[0].tiers[0].seatsLeft, 4);
+    assert.deepEqual(
+      (await requestJson(server.baseUrl, '/api/organizer/events', {
+        userId: 'organizer-2'
+      })).body,
+      []
+    );
+    assertError(
+      await requestJson(server.baseUrl, '/api/organizer/events', { userId: 'attendee-1' }),
+      403,
+      'FORBIDDEN'
+    );
+    assertError(
+      await requestJson(server.baseUrl, `/api/organizer/events/${eventId}/bookings`),
+      401,
+      'UNAUTHENTICATED'
+    );
+
+    const updatedEvent = await requestJson(server.baseUrl, `/api/events/${eventId}`, {
+      method: 'PATCH',
+      userId: 'organizer-1',
+      body: { title: 'Updated Event', date: '2027-06-16' }
+    });
+    assert.equal(updatedEvent.statusCode, 200);
+    assert.equal(updatedEvent.body.title, 'Updated Event');
+    assert.equal(updatedEvent.body.date, '2027-06-16');
+    assert.equal(updatedEvent.body.status, 'draft');
+    assertError(
+      await requestJson(server.baseUrl, `/api/events/${eventId}`, {
+        method: 'PATCH',
+        userId: 'organizer-2',
+        body: { title: 'Unauthorized edit' }
+      }),
+      403,
+      'FORBIDDEN'
+    );
+    assertError(
+      await requestJson(server.baseUrl, `/api/events/${eventId}`, {
+        method: 'PATCH',
+        userId: 'attendee-1',
+        body: { title: 'Attendee edit' }
+      }),
+      403,
+      'FORBIDDEN'
+    );
+    assertError(
+      await requestJson(server.baseUrl, `/api/events/${eventId}`, {
+        method: 'PATCH',
+        userId: 'organizer-1',
+        body: { date: '2027-02-30' }
+      }),
+      400,
+      'VALIDATION'
+    );
+
+    const anotherEvent = await requestJson(server.baseUrl, '/api/events', {
+      method: 'POST',
+      userId: 'organizer-1',
+      body: {
+        title: 'Another Event',
+        city: 'Abuja',
+        venue: 'Second Hall',
+        date: '2027-07-01'
+      }
+    });
+    const anotherTier = await requestJson(
+      server.baseUrl,
+      `/api/events/${anotherEvent.body.id}/tiers`,
+      {
+        method: 'POST',
+        userId: 'organizer-1',
+        body: { name: 'Balcony', priceCents: 900, capacity: 2 }
+      }
+    );
+
+    const updatedTier = await requestJson(
+      server.baseUrl,
+      `/api/events/${eventId}/tiers/${tierId}`,
+      {
+        method: 'PATCH',
+        userId: 'organizer-1',
+        body: { name: 'Standard', priceCents: 750, capacity: 5 }
+      }
+    );
+    assert.equal(updatedTier.statusCode, 200);
+    assert.equal(updatedTier.body.name, 'Standard');
+    assert.equal(updatedTier.body.priceCents, 750);
+    assert.equal(updatedTier.body.capacity, 5);
+    assertError(
+      await requestJson(server.baseUrl, `/api/events/${eventId}/tiers/${tierId}`, {
+        method: 'PATCH',
+        userId: 'organizer-2',
+        body: { priceCents: 900 }
+      }),
+      403,
+      'FORBIDDEN'
+    );
+    assertError(
+      await requestJson(server.baseUrl, `/api/events/${eventId}/tiers/${tierId}`, {
+        method: 'PATCH',
+        userId: 'organizer-1',
+        body: { priceCents: 12.5 }
+      }),
+      400,
+      'VALIDATION'
+    );
+    assertError(
+      await requestJson(
+        server.baseUrl,
+        `/api/events/${eventId}/tiers/${anotherTier.body.id}`,
+        {
+          method: 'PATCH',
+          userId: 'organizer-1',
+          body: { priceCents: 950 }
+        }
+      ),
+      404,
+      'NOT_FOUND'
+    );
+
+    await requestJson(server.baseUrl, `/api/events/${eventId}/publish`, {
+      method: 'POST',
+      userId: 'organizer-1'
+    });
+    const booking = await requestJson(server.baseUrl, '/api/bookings', {
+      method: 'POST',
+      userId: 'attendee-1',
+      body: { eventId, tierId, quantity: 2 }
+    });
+    assert.equal(booking.body.totalCents, 1500);
+
+    const capacityConflict = await requestJson(
+      server.baseUrl,
+      `/api/events/${eventId}/tiers/${tierId}`,
+      {
+        method: 'PATCH',
+        userId: 'organizer-1',
+        body: { capacity: 1 }
+      }
+    );
+    assertError(capacityConflict, 409, 'INVALID_STATE');
+    const priceChange = await requestJson(
+      server.baseUrl,
+      `/api/events/${eventId}/tiers/${tierId}`,
+      {
+        method: 'PATCH',
+        userId: 'organizer-1',
+        body: { priceCents: 1000 }
+      }
+    );
+    assert.equal(priceChange.body.sold, 2);
+    assert.equal((await repository.getBookingByReference(booking.body.reference)).totalCents, 1500);
+
+    const organizerBookings = await requestJson(
+      server.baseUrl,
+      `/api/organizer/events/${eventId}/bookings`,
+      { userId: 'organizer-1' }
+    );
+    assert.equal(organizerBookings.statusCode, 200);
+    assert.equal(organizerBookings.body.length, 1);
+    assert.equal(organizerBookings.body[0].attendeeName, 'Ada Attendee');
+    assert.equal(organizerBookings.body[0].attendeeEmail, 'ada@example.test');
+    assert.equal(organizerBookings.body[0].reference, booking.body.reference);
+    assert.equal('userId' in organizerBookings.body[0], false);
+    assert.equal('ticketToken' in organizerBookings.body[0], false);
+    assertError(
+      await requestJson(server.baseUrl, `/api/organizer/events/${eventId}/bookings`, {
+        userId: 'organizer-2'
+      }),
+      403,
+      'FORBIDDEN'
+    );
+    assertError(
+      await requestJson(server.baseUrl, `/api/organizer/events/${eventId}/bookings`, {
+        userId: 'attendee-1'
+      }),
+      403,
+      'FORBIDDEN'
+    );
+
+    const liveUpdate = await requestJson(server.baseUrl, `/api/events/${eventId}`, {
+      method: 'PATCH',
+      userId: 'organizer-1',
+      body: { title: 'Published Update' }
+    });
+    assert.equal(liveUpdate.body.status, 'published');
+    assert.equal(
+      (await requestJson(server.baseUrl, '/api/events?q=Published%20Update')).body[0].id,
+      eventId
+    );
+  } finally {
+    await server.close();
+  }
+});
+
 test('event search routes apply text, city, date, price, availability, and sort filters', async () => {
   const server = await startTestServer();
 
@@ -458,7 +688,13 @@ test('declined payments can be retried and cancellation refunds paid bookings', 
       { method: 'POST', userId: 'attendee-1', body: { decline: true } }
     );
     assertError(declined, 402, 'PAYMENT_DECLINED');
-    assert.deepEqual(gatewayCalls, [{ decline: true }]);
+    const declinedGatewayCall = {
+      paymentToken: 'tok_declined',
+      bookingReference: booking.body.reference,
+      amountCents: 1000,
+      idempotencyKey: 'legacy-attempt-tok_declined'
+    };
+    assert.deepEqual(gatewayCalls, [declinedGatewayCall]);
 
     const paid = await requestJson(
       server.baseUrl,
@@ -467,7 +703,13 @@ test('declined payments can be retried and cancellation refunds paid bookings', 
     );
     assert.equal(paid.statusCode, 200);
     assert.equal(paid.body.status, 'paid');
-    assert.deepEqual(gatewayCalls, [{ decline: true }, { decline: false }]);
+    const successfulGatewayCall = {
+      paymentToken: 'tok_success',
+      bookingReference: booking.body.reference,
+      amountCents: 1000,
+      idempotencyKey: 'legacy-attempt-tok_success'
+    };
+    assert.deepEqual(gatewayCalls, [declinedGatewayCall, successfulGatewayCall]);
 
     const wrongAttendee = await requestJson(
       server.baseUrl,
@@ -482,7 +724,7 @@ test('declined payments can be retried and cancellation refunds paid bookings', 
       { method: 'POST', userId: 'attendee-1', body: {} }
     );
     assertError(paidAgain, 409, 'INVALID_TRANSITION');
-    assert.deepEqual(gatewayCalls, [{ decline: true }, { decline: false }]);
+    assert.deepEqual(gatewayCalls, [declinedGatewayCall, successfulGatewayCall]);
 
     const cancellationQuote = await requestJson(
       server.baseUrl,

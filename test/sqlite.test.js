@@ -104,6 +104,82 @@ test('SQLite repository data survives closing and reopening the database', async
   }
 });
 
+test('SQLite organizer reads are event-scoped and tier edits preserve reserved seats', async () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'ticketing-organizer-test-'));
+  const repository = createSqliteRepository(createDatabase(path.join(directory, 'ticketing.db')));
+  const event = {
+    id: 'organizer-event',
+    organizerId: 'organizer-1',
+    title: 'Organizer Event',
+    city: 'Lagos',
+    venue: 'Civic Centre',
+    date: '2027-06-15',
+    status: 'published',
+    published: true
+  };
+  const tier = {
+    id: 'organizer-tier',
+    eventId: event.id,
+    name: 'General',
+    priceCents: 500,
+    capacity: 4,
+    sold: 0
+  };
+
+  try {
+    await repository.saveEvent(event);
+    await repository.saveTier(tier);
+    await repository.createUser({
+      id: 'organizer-attendee',
+      name: 'A User',
+      email: 'a-user@example.test',
+      passwordHash: 'not-used-by-this-test',
+      role: 'attendee'
+    });
+    assert.equal(await repository.reserveSeats(tier.id, 2), true);
+
+    const updatedTier = await repository.updateTier({
+      ...tier,
+      name: 'Standard',
+      priceCents: 750,
+      capacity: 5
+    });
+    assert.equal(updatedTier.name, 'Standard');
+    assert.equal(updatedTier.priceCents, 750);
+    assert.equal(updatedTier.capacity, 5);
+    assert.equal(updatedTier.sold, 2);
+    assert.equal(await repository.updateTier({ ...updatedTier, capacity: 1 }), undefined);
+    assert.equal((await repository.getTier(tier.id)).capacity, 5);
+
+    await repository.saveBooking({
+      id: 'organizer-booking',
+      reference: 'ORG-BOOKING',
+      userId: 'organizer-attendee',
+      eventId: event.id,
+      tierId: tier.id,
+      quantity: 2,
+      priceCents: 500,
+      totalCents: 1000,
+      status: 'pending',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      expiresAt: null,
+      refundCents: 0,
+      cancelReason: null
+    });
+    const bookings = await repository.listBookingsByEvent(event.id);
+    assert.equal(bookings.length, 1);
+    assert.equal(bookings[0].attendeeName, 'A User');
+    assert.equal(bookings[0].attendeeEmail, 'a-user@example.test');
+    assert.equal(bookings[0].tierName, 'Standard');
+    assert.equal(bookings[0].totalCents, 1000);
+    assert.equal('userId' in bookings[0], false);
+    assert.deepEqual(await repository.listBookingsByEvent('different-event'), []);
+  } finally {
+    await repository.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('Build 7 migrates a Build 5 users table without losing old rows', async () => {
   const directory = mkdtempSync(path.join(tmpdir(), 'ticketing-user-migration-test-'));
   const databasePath = path.join(directory, 'ticketing.db');

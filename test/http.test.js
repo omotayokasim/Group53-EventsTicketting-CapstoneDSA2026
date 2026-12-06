@@ -76,11 +76,14 @@ test('default static root serves frontend files from eventsFrontend-ui', async (
     assert.match(homeMarkup, /Ticketly/);
     assert.match(homeMarkup, /name="from" type="date"/);
     assert.match(homeMarkup, /name="to" type="date"/);
+    assert.match(homeMarkup, /name="maxPriceNaira" type="text" inputmode="decimal"/);
     assert.match(homeMarkup, /name="onlyAvailable" type="checkbox"/);
 
     const homeScript = await fetch(`${server.baseUrl}/js/pages/home.js`);
     assert.equal(homeScript.status, 200);
-    assert.match(await homeScript.text(), /listEvents/);
+    const homeScriptText = await homeScript.text();
+    assert.match(homeScriptText, /listEventPage/);
+    assert.match(homeScriptText, /loadMoreButton\.addEventListener/);
 
     const cameraScanner = await fetch(`${server.baseUrl}/js/cameraQrScanner.js`);
     assert.equal(cameraScanner.status, 200);

@@ -1,5 +1,6 @@
 import { checkInTicket, getCurrentUser, listEvents } from '../api.js';
 import { clearSession } from '../session.js';
+import { formatEventDate } from '../eventDate.js';
 import { el } from '../ui.js';
 import { createCameraQrScanner, supportsCameraQrScanning } from '../cameraQrScanner.js';
 
@@ -50,7 +51,7 @@ async function initialize() {
       el('option', { value: '', selected: true, disabled: true, text: 'Select an event' }),
       ...events.map((event) => el('option', {
         value: event.id,
-        text: `${event.title} — ${event.city} (${event.date})`
+        text: `${event.title} — ${event.city} (${formatEventDate(event.date)})`
       }))
     ]);
     const codeInput = el('input', {

@@ -59,6 +59,22 @@ function mapBooking(row) {
   return booking;
 }
 
+function mapOrganizerBooking(row) {
+  return {
+    reference: row.reference,
+    attendeeName: row.attendee_name,
+    attendeeEmail: row.attendee_email,
+    tierName: row.tier_name,
+    quantity: row.quantity,
+    priceCents: row.price_cents,
+    totalCents: row.total_cents,
+    status: row.status,
+    createdAt: row.created_at,
+    checkedInAt: row.checked_in_at,
+    refundCents: row.refund_cents
+  };
+}
+
 function mapWaitlistEntry(row) {
   if (!row) return undefined;
   return {
@@ -71,6 +87,84 @@ function mapWaitlistEntry(row) {
     createdAt: row.created_at,
     offerExpiresAt: row.offer_expires_at,
     bookingReference: row.booking_reference
+  };
+}
+
+function searchPageQuery(criteria, sortBy) {
+  const eventConditions = ['e.published = 1'];
+  const eventParams = [];
+  const summaryConditions = [];
+  const summaryParams = [];
+
+  if (criteria.q?.trim()) {
+    const escaped = criteria.q.trim().replace(/[\\%_]/g, (character) => `\\${character}`);
+    const pattern = `%${escaped}%`;
+    eventConditions.push("(lower(e.title) LIKE lower(?) ESCAPE '\\' OR lower(e.venue) LIKE lower(?) ESCAPE '\\')");
+    eventParams.push(pattern, pattern);
+  }
+  if (criteria.city?.trim()) {
+    eventConditions.push('lower(trim(e.city)) = lower(trim(?))');
+    eventParams.push(criteria.city);
+  }
+  if (criteria.from !== undefined) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(criteria.from)) {
+      eventConditions.push('substr(e.date, 1, 10) >= ?');
+    } else {
+      eventConditions.push('julianday(e.date) >= julianday(?)');
+    }
+    eventParams.push(criteria.from);
+  }
+  if (criteria.to !== undefined) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(criteria.to)) {
+      eventConditions.push('substr(e.date, 1, 10) <= ?');
+    } else {
+      eventConditions.push('julianday(e.date) <= julianday(?)');
+    }
+    eventParams.push(criteria.to);
+  }
+  if (criteria.maxPriceCents !== undefined) {
+    summaryConditions.push('cheapest_price_cents IS NOT NULL AND cheapest_price_cents <= ?');
+    summaryParams.push(criteria.maxPriceCents);
+  }
+  if (criteria.onlyAvailable) {
+    summaryConditions.push('seats_left > 0');
+  }
+
+  const orderBy = {
+    date: 'julianday(date) ASC',
+    price: 'CASE WHEN cheapest_price_cents IS NULL THEN 1 ELSE 0 END ASC, cheapest_price_cents ASC',
+    availability: 'seats_left DESC'
+  }[sortBy];
+  if (!orderBy) throw new TypeError('An event sort order is required.');
+
+  const cte = `
+    WITH event_summaries AS (
+      SELECT
+        e.id,
+        e.organizer_id,
+        e.title,
+        e.city,
+        e.venue,
+        e.date,
+        e.status,
+        e.published,
+        MIN(t.price_cents) AS cheapest_price_cents,
+        COALESCE(SUM(t.capacity - t.sold), 0) AS seats_left
+      FROM events e
+      LEFT JOIN ticket_tiers t ON t.event_id = e.id
+      WHERE ${eventConditions.join(' AND ')}
+      GROUP BY e.id
+    ),
+    filtered_events AS (
+      SELECT * FROM event_summaries
+      ${summaryConditions.length ? `WHERE ${summaryConditions.join(' AND ')}` : ''}
+    )
+  `;
+
+  return {
+    cte,
+    params: [...eventParams, ...summaryParams],
+    orderBy
   };
 }
 
@@ -116,8 +210,32 @@ export function createSqliteRepository(database = createDatabase()) {
         capacity = excluded.capacity,
         sold = excluded.sold
     `),
+    updateTier: database.prepare(`
+      UPDATE ticket_tiers
+      SET name = ?, price_cents = ?, capacity = ?
+      WHERE id = ? AND event_id = ? AND sold <= ?
+    `),
     getBookingByReference: database.prepare('SELECT * FROM bookings WHERE reference = ?'),
     listBookingsByUser: database.prepare('SELECT * FROM bookings WHERE user_id = ? ORDER BY rowid DESC'),
+    listBookingsByEvent: database.prepare(`
+      SELECT
+        b.reference,
+        u.name AS attendee_name,
+        u.email AS attendee_email,
+        t.name AS tier_name,
+        b.quantity,
+        b.price_cents,
+        b.total_cents,
+        b.status,
+        b.created_at,
+        b.checked_in_at,
+        b.refund_cents
+      FROM bookings b
+      JOIN users u ON u.id = b.user_id
+      JOIN ticket_tiers t ON t.id = b.tier_id AND t.event_id = b.event_id
+      WHERE b.event_id = ?
+      ORDER BY b.rowid DESC
+    `),
     listExpiredPendingBookings: database.prepare(
       "SELECT * FROM bookings WHERE status = 'pending' AND expires_at IS NOT NULL AND expires_at <= ? ORDER BY expires_at"
     ),
@@ -222,6 +340,27 @@ export function createSqliteRepository(database = createDatabase()) {
       return statements.listEvents.all().map(mapEvent);
     },
 
+    searchEventPage(criteria, sortBy, limit, offset) {
+      const { cte, params, orderBy } = searchPageQuery(criteria, sortBy);
+      database.exec('BEGIN');
+      try {
+        const total = database.prepare(`${cte} SELECT COUNT(*) AS total FROM filtered_events`)
+          .get(...params).total;
+        const events = database.prepare(`
+          ${cte}
+          SELECT id, organizer_id, title, city, venue, date, status, published
+          FROM filtered_events
+          ORDER BY ${orderBy}, title COLLATE BINARY ASC, id ASC
+          LIMIT ? OFFSET ?
+        `).all(...params, limit, offset).map(mapEvent);
+        database.exec('COMMIT');
+        return { events, total };
+      } catch (error) {
+        database.exec('ROLLBACK');
+        throw error;
+      }
+    },
+
     saveEvent(event) {
       statements.ensureUser.run(event.organizerId, event.organizerId);
       statements.saveEvent.run(
@@ -265,12 +404,29 @@ export function createSqliteRepository(database = createDatabase()) {
       return { ...tier };
     },
 
+    updateTier(tier) {
+      const result = statements.updateTier.run(
+        tier.name,
+        tier.priceCents,
+        tier.capacity,
+        tier.id,
+        tier.eventId,
+        tier.capacity
+      );
+      if (result.changes !== 1) return undefined;
+      return mapTier(statements.getTier.get(tier.id));
+    },
+
     getBookingByReference(reference) {
       return mapBooking(statements.getBookingByReference.get(reference));
     },
 
     listBookingsByUser(userId) {
       return statements.listBookingsByUser.all(userId).map(mapBooking);
+    },
+
+    listBookingsByEvent(eventId) {
+      return statements.listBookingsByEvent.all(eventId).map(mapOrganizerBooking);
     },
 
     listExpiredPendingBookings(now) {
@@ -392,6 +548,9 @@ export function createSqliteRepository(database = createDatabase()) {
     listEvents() {
       return runExclusive(() => raw.listEvents());
     },
+    searchEventPage(criteria, sortBy, limit, offset) {
+      return runExclusive(() => raw.searchEventPage(criteria, sortBy, limit, offset));
+    },
     saveEvent(event) {
       return runExclusive(() => raw.saveEvent(event));
     },
@@ -410,11 +569,17 @@ export function createSqliteRepository(database = createDatabase()) {
     saveTier(tier) {
       return runExclusive(() => raw.saveTier(tier));
     },
+    updateTier(tier) {
+      return runExclusive(() => raw.updateTier(tier));
+    },
     getBookingByReference(reference) {
       return runExclusive(() => raw.getBookingByReference(reference));
     },
     listBookingsByUser(userId) {
       return runExclusive(() => raw.listBookingsByUser(userId));
+    },
+    listBookingsByEvent(eventId) {
+      return runExclusive(() => raw.listBookingsByEvent(eventId));
     },
     listExpiredPendingBookings(now) {
       return runExclusive(() => raw.listExpiredPendingBookings(now));

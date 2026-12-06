@@ -20,7 +20,7 @@ Create an organizer account and copy its returned token into `ORGANIZER_TOKEN`:
 ```bash
 curl -X POST http://localhost:3000/api/auth/signup \
   -H "content-type: application/json" \
-  -d '{"email":"organizer@example.test","password":"replace-with-a-private-password","role":"organizer"}'
+  -d '{"name":"Event Organizer","email":"organizer@example.test","password":"replace-with-a-private-password","role":"organizer"}'
 ```
 
 Create an attendee account and copy its returned token into `ATTENDEE_TOKEN`:
@@ -28,11 +28,13 @@ Create an attendee account and copy its returned token into `ATTENDEE_TOKEN`:
 ```bash
 curl -X POST http://localhost:3000/api/auth/signup \
   -H "content-type: application/json" \
-  -d '{"email":"attendee@example.test","password":"replace-with-a-private-password","role":"attendee"}'
+  -d '{"name":"Event Attendee","email":"attendee@example.test","password":"replace-with-a-private-password","role":"attendee"}'
 ```
 
 For later requests, set the shell variables to those tokens. `POST /api/auth/login`
 accepts the same email and password fields and returns a fresh token.
+The `name` field is optional for API clients; when omitted, the account name
+defaults to the normalized email address.
 
 ## Create an event
 
@@ -44,6 +46,14 @@ curl -X POST http://localhost:3000/api/events \
 ```
 
 Save the returned event `id` as `EVENT_ID`.
+
+The owning organizer can inspect the draft before publishing. Other users
+receive `NOT_FOUND` for an unpublished event:
+
+```bash
+curl "http://localhost:3000/api/events/$EVENT_ID" \
+  -H "Authorization: Bearer $ORGANIZER_TOKEN"
+```
 
 ## Create a ticket tier
 
@@ -66,11 +76,14 @@ curl -X POST "http://localhost:3000/api/events/$EVENT_ID/publish" \
 ## Search and filter events
 
 ```bash
-curl "http://localhost:3000/api/events?q=tech&city=lagos&maxPriceCents=1500&onlyAvailable=true&sortBy=price"
+curl "http://localhost:3000/api/events/page?q=tech&city=lagos&maxPriceCents=1500&onlyAvailable=true&sortBy=price&limit=20&offset=0"
 ```
 
 Supported filters are `q`, `city`, `from`, `to`, `maxPriceCents`, and
 `onlyAvailable`. `sortBy` accepts `date`, `price`, or `availability`.
+The paged endpoint returns `{ events, total, limit, offset }`; `limit` defaults
+to 20 and must be from 1 to 100. `GET /api/events` remains available for clients
+that need the original unpaged array response.
 
 ## Book tickets
 
@@ -89,18 +102,23 @@ Save the returned `reference` as `BOOKING_REFERENCE`.
 curl -X POST "http://localhost:3000/api/bookings/$BOOKING_REFERENCE/pay" \
   -H "content-type: application/json" \
   -H "Authorization: Bearer $ATTENDEE_TOKEN" \
-  -d '{"decline":true}'
+  -d '{"paymentToken":"tok_declined","idempotencyKey":"sample-payment-decline-0001"}'
 ```
 
 This simulates a declined payment: the API returns `PAYMENT_DECLINED` and the
-booking stays pending, so the attendee can retry:
+booking stays pending, so the attendee can retry with a new idempotency key:
 
 ```bash
 curl -X POST "http://localhost:3000/api/bookings/$BOOKING_REFERENCE/pay" \
   -H "content-type: application/json" \
   -H "Authorization: Bearer $ATTENDEE_TOKEN" \
-  -d '{"decline":false}'
+  -d '{"paymentToken":"tok_success","idempotencyKey":"sample-payment-success-0001"}'
 ```
+
+Reuse the same key when retrying a request whose network outcome is unknown.
+Use a new key after a confirmed decline. The mock tokens do not process money
+or accept card numbers. Mock idempotency results are held in process memory;
+a real payment provider must use its durable idempotency facility.
 
 ## Cancel a pending booking
 

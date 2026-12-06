@@ -1,5 +1,5 @@
 import { login, signup } from '../api.js';
-import { saveSession } from '../session.js';
+import { safeReturnTo, saveSession } from '../session.js';
 
 const loginForm = document.querySelector('#login-form');
 const signupForm = document.querySelector('#signup-form');
@@ -17,12 +17,24 @@ function setBusy(form, busy, idleText) {
 }
 
 function redirectForRole(role) {
-  const destination = role === 'organizer'
+  const defaultDestination = role === 'organizer'
     ? '/organizer.html'
     : role === 'staff'
       ? '/checkin.html'
       : '/tickets.html';
+  const requestedDestination = role === 'attendee'
+    ? safeReturnTo(
+      new URLSearchParams(window.location.search).get('returnTo'),
+      window.location.origin
+    )
+    : null;
+  const destination = requestedDestination ?? defaultDestination;
   window.location.assign(destination);
+}
+
+if (new URLSearchParams(window.location.search).get('expired') === '1') {
+  status.className = 'form-status error-message';
+  status.textContent = 'Your session expired. Sign in again to continue.';
 }
 
 loginForm.addEventListener('submit', async (event) => {

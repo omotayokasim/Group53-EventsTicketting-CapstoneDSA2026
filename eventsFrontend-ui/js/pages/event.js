@@ -1,5 +1,7 @@
 import { el } from '../ui.js';
 import { getEvent, createBooking, joinWaitlist, pay } from '../api.js';
+import { formatEventDate } from '../eventDate.js';
+import { getSession } from '../session.js';
 
 export function formatCents(cents) {
   return `₦${(cents / 100).toLocaleString('en-NG', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
@@ -7,12 +9,6 @@ export function formatCents(cents) {
 
 const root = document.querySelector('#event-root');
 const eventId = new URLSearchParams(window.location.search).get('id');
-
-function formatDate(iso) {
-  return new Intl.DateTimeFormat('en-NG', {
-    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit'
-  }).format(new Date(iso));
-}
 
 function errorMessage(error) {
   return error.error?.message ?? error.message ?? 'Something went wrong.';
@@ -134,6 +130,19 @@ async function init() {
     const button = event.currentTarget;
     const quantitySelect = ticketArea.querySelector('#quantity');
     if (!selectedTier || !quantitySelect) return;
+    const session = getSession();
+    if (!session) {
+      const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      window.location.assign(`/login.html?returnTo=${encodeURIComponent(returnTo)}`);
+      return;
+    }
+    if (session.user.role !== 'attendee') {
+      ticketStatusArea.replaceChildren(el('p', {
+        className: 'error-message',
+        text: 'An attendee account is required to book tickets or join a waitlist.'
+      }));
+      return;
+    }
     button.disabled = true;
     button.textContent = 'Reserving…';
     statusArea.replaceChildren();
@@ -178,7 +187,11 @@ async function init() {
   function renderCheckout() {
     if (!booking) return;
     const countdown = el('span', { id: 'countdown', className: 'countdown', text: '10:00' });
-    const cardInput = el('input', { id: 'card-number', name: 'cardNumber', type: 'text', inputmode: 'numeric', autocomplete: 'cc-number', placeholder: '4000 0000 0000 0002', maxlength: '19', required: true });
+    const paymentTokenInput = el('select', { id: 'payment-token', name: 'paymentToken' }, [
+      el('option', { value: 'tok_success', text: 'Approved test payment' }),
+      el('option', { value: 'tok_declined', text: 'Declined test payment' })
+    ]);
+    let idempotencyKey = crypto.randomUUID();
     const form = el('form', { className: 'payment-form' }, [
       el('div', { className: 'hold-banner' }, [
         el('span', { text: 'Seats held for' }), countdown
@@ -188,21 +201,31 @@ async function init() {
         el('div', [el('span', { text: 'Tickets' }), el('strong', { text: `${booking.quantity} × ${selectedTier.name}` })]),
         el('div', { className: 'summary-total' }, [el('span', { text: 'Total' }), el('strong', { text: formatCents(booking.totalCents) })])
       ]),
-      el('div', { className: 'field' }, [el('label', { htmlFor: 'card-number', text: 'Mock card number' }), cardInput]),
-      el('p', { className: 'form-help', text: 'Use 4000 0000 0000 0002 to test a declined payment.' }),
-      el('button', { id: 'pay-button', className: 'button button-primary', type: 'submit', text: 'Pay with mock card' })
+      el('div', { className: 'field' }, [
+        el('label', { htmlFor: 'payment-token', text: 'Test payment result' }),
+        paymentTokenInput
+      ]),
+      el('p', { className: 'form-help', text: 'This is a mock payment. No card details are collected.' }),
+      el('button', { id: 'pay-button', className: 'button button-primary', type: 'submit', text: 'Pay with test token' })
     ]);
+
+    paymentTokenInput.addEventListener('change', () => {
+      idempotencyKey = crypto.randomUUID();
+    });
 
     form.addEventListener('submit', async (submitEvent) => {
       submitEvent.preventDefault();
       const payButton = form.querySelector('#pay-button');
       payButton.disabled = true;
       payButton.textContent = 'Processing…';
+      paymentTokenInput.disabled = true;
       statusArea.replaceChildren();
-      const digits = cardInput.value.replace(/\D/g, '');
 
       try {
-        await pay(booking.reference, { decline: digits === '4000000000000002' });
+        await pay(booking.reference, {
+          paymentToken: paymentTokenInput.value,
+          idempotencyKey
+        });
         booking.status = 'paid';
         clearInterval(countdownId);
         statusArea.replaceChildren(el('div', { className: 'success-message' }, [
@@ -211,8 +234,15 @@ async function init() {
         ]));
         payButton.textContent = 'Paid';
       } catch (error) {
-        statusArea.replaceChildren(el('p', { className: 'error-message', text: `${errorMessage(error)} You can try another card.` }));
+        if (['PAYMENT_DECLINED', 'PAYMENT_IDEMPOTENCY_CONFLICT'].includes(error.error?.code)) {
+          idempotencyKey = crypto.randomUUID();
+        }
+        statusArea.replaceChildren(el('p', {
+          className: 'error-message',
+          text: `${errorMessage(error)} You can choose a test payment and try again.`
+        }));
         payButton.disabled = false;
+        paymentTokenInput.disabled = false;
         payButton.textContent = 'Try payment again';
       }
     });
@@ -243,7 +273,10 @@ async function init() {
     el('section', { className: 'event-detail' }, [
       el('div', { className: `detail-art tone-${event.imageTone}` }, [el('span', { className: 'event-city', text: event.city })]),
       el('div', { className: 'detail-content' }, [
-        el('p', { className: 'event-date', text: formatDate(event.date) }),
+        el('p', {
+          className: 'event-date',
+          text: formatEventDate(event.date, { weekday: true, longMonth: true })
+        }),
         el('h1', { text: event.title }),
         el('p', { className: 'detail-venue', text: event.venue }),
         el('p', { className: 'detail-description', text: event.description })

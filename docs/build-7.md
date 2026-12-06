@@ -7,7 +7,9 @@
 **You practise:** `fetch`, loading and error states, authentication versus authorization, password hashing, tokens.
 
 **Done when**
-- You can sign up as an organizer, publish an event, then sign up as an attendee, book and pay, all in the browser.
+- You can sign up as an organizer, create and edit an event and its ticket tiers, publish or unpublish it, and view its bookings in the browser.
+- An organizer can see bookings for their own events only.
+- You can sign up as an attendee, book and pay for a published event, all in the browser.
 - One attendee cannot read another attendee's booking, and one organizer cannot edit another organizer's event.
 - `npm test` includes login, bad-token and wrong-role tests.
 
@@ -60,6 +62,33 @@ Criteria: see [Build 2](build-2.md). They must now also pass on the screen.
 
 Criteria: see [Build 2](build-2.md). They must now also pass on the screen.
 
+### S02 and S03: Editing events and ticket tiers
+
+- **Given** an organizer's event or ticket tier
+  **When** the organizer saves valid changes
+  **Then** the changes are saved, and the event keeps its current publication state.
+- **Given** another organizer's event or a tier that does not belong to the selected event
+  **When** an organizer tries to edit it
+  **Then** the request is rejected without changing either record.
+- **Given** a ticket tier with reserved or sold tickets
+  **When** the organizer lowers capacity below that quantity
+  **Then** the change is rejected and the existing inventory is preserved.
+
+### S17: As an organizer, I want to see bookings for my own events, so that I can manage attendance
+
+- **Given** an organizer
+  **When** they view an event's bookings
+  **Then** only bookings for events they own are returned, without ticket tokens or password data.
+- **Given** an event with existing bookings
+  **When** its organizer unpublishes it
+  **Then** it is hidden from public search and existing bookings are unchanged.
+
+The organizer dashboard accepts tier prices as Naira amounts with up to two decimal places and converts them to integer cents before sending them to the API. Edits to published event details appear on the public listing immediately. Tier price edits affect future bookings; existing booking totals are retained.
+
+The dashboard explains that at least one ticket tier is required before an event can be published. Each tier's inventory summary shows its capacity, reserved count, and available count; reserved includes pending booking holds and must not be described as paid sales.
+
+Organizer event forms accept an optional start time in Africa/Lagos time and send it as an ISO date-time through the existing `date` field. Date-only events remain valid. Public listings, event details, organizer cards, and staff event selection display timed events in Africa/Lagos time. Navigation shows role-appropriate links, account details, and logout; these client-side links do not replace server-side role checks. Organizer mutation feedback is shown beside the relevant form or event action.
+
 ## AI prompt
 
 Give your AI tool these files first: README.md, docs/user-stories.md, docs/build-7.md, docs/api-examples.md and everything in src/ and eventsFrontend-ui/.
@@ -94,8 +123,8 @@ src/ and eventsFrontend-ui/ before you write anything.
 5. Frontend: replace the mock api.js with one that uses fetch and sends
    Authorization: Bearer <token>. Add eventsFrontend-ui/js/session.js,
    eventsFrontend-ui/login.html, eventsFrontend-ui/tickets.html (my tickets)
-   and eventsFrontend-ui/organizer.html (create events and tiers, publish).
-   Show loading and error states.
+   and eventsFrontend-ui/organizer.html (create, edit, publish, unpublish and
+   view bookings for the organizer's own events). Show loading and error states.
 
 6. Tests: signup, login, bad token, expired token, wrong role, and one
    attendee reading another's booking.

@@ -1,3 +1,5 @@
+import { searchEvents } from '../domain/eventSearch.js';
+
 export function createMemoryRepository() {
   const users = new Map();
   const usersByEmail = new Map();
@@ -39,6 +41,24 @@ export function createMemoryRepository() {
       return Array.from(events.values(), (event) => ({ ...event }));
     },
 
+    searchEventPage(criteria, sortBy, limit, offset) {
+      const summaries = Array.from(events.values())
+        .filter((event) => event.published)
+        .map((event) => ({
+          ...event,
+          tiers: Array.from(tiers.values())
+            .filter((tier) => tier.eventId === event.id)
+            .map((tier) => ({ ...tier, seatsLeft: tier.capacity - tier.sold }))
+        }));
+      const matched = searchEvents(summaries, criteria, sortBy);
+      return {
+        events: matched
+          .slice(offset, offset + limit)
+          .map(({ tiers: _tiers, ...event }) => event),
+        total: matched.length
+      };
+    },
+
     saveEvent(event) {
       events.set(event.id, { ...event });
       return { ...event };
@@ -58,6 +78,16 @@ export function createMemoryRepository() {
     saveTier(tier) {
       tiers.set(tier.id, { ...tier });
       return { ...tier };
+    },
+
+    updateTier(tier) {
+      const current = tiers.get(tier.id);
+      if (!current || current.eventId !== tier.eventId || current.sold > tier.capacity) {
+        return undefined;
+      }
+      const updated = { ...tier, sold: current.sold };
+      tiers.set(tier.id, updated);
+      return { ...updated };
     },
 
     reserveSeats(id, quantity) {
@@ -87,6 +117,29 @@ export function createMemoryRepository() {
       return Array.from(bookings.values())
         .filter((booking) => booking.userId === userId)
         .map((booking) => ({ ...booking }));
+    },
+
+    listBookingsByEvent(eventId) {
+      return Array.from(bookings.values())
+        .filter((booking) => booking.eventId === eventId)
+        .reverse()
+        .map((booking) => {
+          const attendee = users.get(booking.userId);
+          const tier = tiers.get(booking.tierId);
+          return {
+            reference: booking.reference,
+            attendeeName: attendee?.name ?? null,
+            attendeeEmail: attendee?.email ?? null,
+            tierName: tier?.name ?? null,
+            quantity: booking.quantity,
+            priceCents: booking.priceCents,
+            totalCents: booking.totalCents,
+            status: booking.status,
+            createdAt: booking.createdAt,
+            checkedInAt: booking.checkedInAt ?? null,
+            refundCents: booking.refundCents
+          };
+        });
     },
 
     listExpiredPendingBookings(now) {
@@ -247,14 +300,19 @@ export function createMemoryRepository() {
     createUser(user) { return runExclusive(() => raw.createUser(user)); },
     getEvent(id) { return runExclusive(() => raw.getEvent(id)); },
     listEvents() { return runExclusive(() => raw.listEvents()); },
+    searchEventPage(criteria, sortBy, limit, offset) {
+      return runExclusive(() => raw.searchEventPage(criteria, sortBy, limit, offset));
+    },
     saveEvent(event) { return runExclusive(() => raw.saveEvent(event)); },
     getTier(id) { return runExclusive(() => raw.getTier(id)); },
     listTiersForEvent(id) { return runExclusive(() => raw.listTiersForEvent(id)); },
     saveTier(tier) { return runExclusive(() => raw.saveTier(tier)); },
+    updateTier(tier) { return runExclusive(() => raw.updateTier(tier)); },
     reserveSeats(id, quantity) { return runExclusive(() => raw.reserveSeats(id, quantity)); },
     decrementSeats(id, quantity) { return runExclusive(() => raw.decrementSeats(id, quantity)); },
     getBookingByReference(reference) { return runExclusive(() => raw.getBookingByReference(reference)); },
     listBookingsByUser(userId) { return runExclusive(() => raw.listBookingsByUser(userId)); },
+    listBookingsByEvent(eventId) { return runExclusive(() => raw.listBookingsByEvent(eventId)); },
     listExpiredPendingBookings(now) { return runExclusive(() => raw.listExpiredPendingBookings(now)); },
     saveBooking(booking) { return runExclusive(() => raw.saveBooking(booking)); },
     transitionBookingStatus(reference, expectedStatus, status, options) {
