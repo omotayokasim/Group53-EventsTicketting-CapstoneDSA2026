@@ -72,7 +72,11 @@ test('default static root serves frontend files from eventsFrontend-ui', async (
   try {
     const home = await fetch(`${server.baseUrl}/`);
     assert.equal(home.status, 200);
-    assert.match(await home.text(), /Ticketly/);
+    const homeMarkup = await home.text();
+    assert.match(homeMarkup, /Ticketly/);
+    assert.match(homeMarkup, /name="from" type="date"/);
+    assert.match(homeMarkup, /name="to" type="date"/);
+    assert.match(homeMarkup, /name="onlyAvailable" type="checkbox"/);
 
     const homeScript = await fetch(`${server.baseUrl}/js/pages/home.js`);
     assert.equal(homeScript.status, 200);

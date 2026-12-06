@@ -1,5 +1,6 @@
 import { el } from '../ui.js';
 import { listEvents } from '../api.js';
+import { readEventSearchCriteria } from '../eventFilters.js';
 
 export function formatCents(cents) {
   return `₦${(cents / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 })}`;
@@ -38,12 +39,7 @@ function createCard(event) {
 
 async function render() {
   const formData = new FormData(form);
-  const criteria = {
-    q: formData.get('q')?.trim() ?? '',
-    city: formData.get('city') ?? '',
-    maxPriceCents: formData.get('maxPriceCents') || undefined,
-    sortBy: formData.get('sortBy') ?? 'date'
-  };
+  const criteria = readEventSearchCriteria(formData);
 
   eventsRoot.replaceChildren(el('p', { className: 'loading', text: 'Loading events…' }));
   try {

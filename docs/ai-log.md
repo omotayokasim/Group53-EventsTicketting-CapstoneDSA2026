@@ -82,3 +82,10 @@
 - **Returned:** Added a browser-native `BarcodeDetector` scanner with rear-camera access, start/stop controls, automatic submission through the existing check-in API, visible permission/support errors, and paste fallback. Camera tracks are stopped after a decode, on explicit stop, on scanner errors, and when the page is left. Added a same-origin camera `Permissions-Policy`.
 - **What was wrong / changed:** The prior Build 9 UI accepted pasted ticket tokens only. The QR encoder generates codes but does not decode them; camera decoding is now handled separately by the browser API, leaving ticket validation and single-use admission on the server.
 - **Verification:** Added unit tests for browser capability checks, successful single-code decoding, detector errors, and camera/frame cleanup. `npm test` passes all 96 tests, changed frontend modules pass `node --check`, and `git diff --check` passes. The browser-native `BarcodeDetector` is not available in every browser, so camera scanning requires a compatible browser and HTTPS or localhost; paste remains available otherwise.
+
+### Homepage event search follow-up
+
+- **Asked:** Implement the missing date-range and available-only filters on the homepage and update this log.
+- **Returned:** Added labeled start/end date controls and an “Available tickets only” checkbox. The homepage now passes `from`, `to`, and `onlyAvailable` with its existing search, city, price, and sort criteria to the existing events API.
+- **What changed:** Reused the API and domain filtering already present; no backend, database, dependency, or API-contract changes were needed. The date bounds are omitted when blank, and availability defaults to off.
+- **Verification:** Added focused tests for filter-criteria mapping and homepage controls. `npm test` passes all 98 tests; changed frontend modules pass `node --check`, and `git diff --check` passes.
