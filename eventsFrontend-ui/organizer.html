@@ -9,7 +9,7 @@
   <body>
     <header class="site-header">
       <a class="brand" href="/index.html" aria-label="Ticketly home">Ticketly</a>
-      <nav aria-label="Primary">
+      <nav aria-label="Primary" data-primary-navigation>
         <a href="/index.html">Browse events</a>
         <a href="/tickets.html">My tickets</a>
         <a href="/login.html">Account</a>
@@ -18,6 +18,7 @@
     <main id="organizer-root" class="page-shell" aria-live="polite">
       <p class="loading">Loading organizer workspace…</p>
     </main>
+    <script type="module" src="/js/navigation.js"></script>
     <script type="module" src="/js/pages/organizer.js"></script>
   </body>
 </html>

@@ -32,6 +32,7 @@ Criteria: see [Build 4](build-4.md). They must now also pass on the screen.
 - **Given** a sold-out tier **When** the attendee views the event **Then** the tier is marked "Sold out" and cannot be booked.
 - **Given** a declined mock card **When** the attendee pays **Then** an error is shown and the attendee can try again.
 - **Given** a booking in checkout **Then** a countdown shows how long the seats are held.
+- **Given** a maximum-price filter **When** the attendee enters a Naira amount **Then** the screen converts it to whole cents before searching.
 
 ## AI prompt
 

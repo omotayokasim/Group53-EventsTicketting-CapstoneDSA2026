@@ -1,8 +1,8 @@
-import { requireRole, requireUser } from './guards.js';
+import { optionalUser, requireRole, requireUser } from './guards.js';
 
 function queryObject(url) {
   const query = {};
-  for (const key of ['q', 'city', 'from', 'to', 'maxPriceCents', 'onlyAvailable', 'sortBy']) {
+  for (const key of ['q', 'city', 'from', 'to', 'maxPriceCents', 'onlyAvailable', 'sortBy', 'limit', 'offset']) {
     const value = url.searchParams.get(key);
     if (value !== null) {
       query[key] = value;
@@ -18,7 +18,8 @@ export function registerApiRoutes(
   authService,
   waitlistService,
   sendJson,
-  tokenOptions
+  tokenOptions,
+  checkinService
 ) {
   router.post('/api/auth/signup', async (request, response) => {
     sendJson(response, 201, await authService.signup(request.body));
@@ -33,16 +34,40 @@ export function registerApiRoutes(
     sendJson(response, 200, await authService.getCurrentUser(user.id));
   });
 
+  router.get('/api/organizer/events', async (request, response) => {
+    const user = requireRole(requireUser(request, tokenOptions), 'organizer');
+    sendJson(response, 200, await eventService.listOrganizerEvents(user.id));
+  });
+
+  router.get('/api/organizer/events/:id/bookings', async (request, response, params) => {
+    const user = requireRole(requireUser(request, tokenOptions), 'organizer');
+    sendJson(response, 200, await eventService.listOrganizerBookings(params.id, user.id));
+  });
+
   router.post('/api/events', async (request, response) => {
     const user = requireRole(requireUser(request, tokenOptions), 'organizer');
     const event = await eventService.createEvent(request.body, user.id);
     sendJson(response, 201, event);
   });
 
+  router.patch('/api/events/:id', async (request, response, params) => {
+    const user = requireRole(requireUser(request, tokenOptions), 'organizer');
+    sendJson(response, 200, await eventService.updateEvent(params.id, request.body, user.id));
+  });
+
   router.post('/api/events/:id/tiers', async (request, response, params) => {
     const user = requireRole(requireUser(request, tokenOptions), 'organizer');
     const tier = await eventService.addTier(params.id, request.body, user.id);
     sendJson(response, 201, tier);
+  });
+
+  router.patch('/api/events/:id/tiers/:tierId', async (request, response, params) => {
+    const user = requireRole(requireUser(request, tokenOptions), 'organizer');
+    sendJson(
+      response,
+      200,
+      await eventService.updateTier(params.id, params.tierId, request.body, user.id)
+    );
   });
 
   router.post('/api/events/:id/publish', async (request, response, params) => {
@@ -57,8 +82,17 @@ export function registerApiRoutes(
     sendJson(response, 200, event);
   });
 
-  router.get('/api/events/:id', async (_request, response, params) => {
-    sendJson(response, 200, await eventService.getEvent(params.id));
+  router.get('/api/events/page', async (request, response) => {
+    const query = queryObject(new URL(request.url, 'http://localhost'));
+    sendJson(response, 200, await eventService.searchEventPage(query));
+  });
+
+  router.get('/api/events/:id', async (request, response, params) => {
+    sendJson(
+      response,
+      200,
+      await eventService.getEvent(params.id, optionalUser(request, tokenOptions))
+    );
   });
 
   router.get('/api/events', async (request, response) => {
@@ -74,7 +108,10 @@ export function registerApiRoutes(
 
   router.get('/api/bookings', async (request, response) => {
     const user = requireRole(requireUser(request, tokenOptions), 'attendee');
-    sendJson(response, 200, await bookingService.listBookings(user.id));
+    const bookings = await bookingService.listBookings(user.id);
+    sendJson(response, 200, bookings.map((booking) => booking.status === 'paid'
+      ? { ...booking, ticketToken: checkinService.createTicketToken(booking) }
+      : booking));
   });
 
   router.get('/api/bookings/:reference', async (request, response, params) => {
@@ -123,5 +160,10 @@ export function registerApiRoutes(
   router.post('/api/waitlist/:id/accept', async (request, response, params) => {
     const user = requireRole(requireUser(request, tokenOptions), 'attendee');
     sendJson(response, 201, await waitlistService.acceptOffer(params.id, user.id));
+  });
+
+  router.post('/api/checkin', async (request, response) => {
+    requireRole(requireUser(request, tokenOptions), 'staff');
+    sendJson(response, 200, await checkinService.checkIn(request.body));
   });
 }

@@ -13,6 +13,11 @@ export function requireUser(request, tokenOptions = {}) {
   return verifyToken(match[1], tokenOptions);
 }
 
+export function optionalUser(request, tokenOptions = {}) {
+  if (request.headers.authorization === undefined) return null;
+  return requireUser(request, tokenOptions);
+}
+
 export function requireRole(user, ...allowedRoles) {
   if (!user || !allowedRoles.includes(user.role)) {
     throw new DomainError('Your account is not allowed to perform this action.', 'FORBIDDEN');

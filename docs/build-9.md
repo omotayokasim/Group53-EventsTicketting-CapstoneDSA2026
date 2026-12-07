@@ -26,6 +26,10 @@
   **When** it tries to scan a ticket
   **Then** the request is rejected with `FORBIDDEN`.
 
+The staff page supports camera scanning through the browser's native
+`BarcodeDetector` API when available. Camera access requires HTTPS or localhost
+and user permission; pasting a ticket code remains available as a fallback.
+
 ### S15: As a staff, I want to have forged and repeated scans rejected, so that nobody gets in twice or with a fake
 
 - **Given** a QR code that was edited or made up **Then** it is rejected as invalid.

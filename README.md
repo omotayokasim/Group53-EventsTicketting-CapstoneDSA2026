@@ -16,7 +16,7 @@ We are to build a full-stack ticketing platform over nine Build sessions, using 
 |---|---|
 | **Organizer** | Create, edit and publish events and ticket tiers. See bookings for their own events only. |
 | **Attendee** | Browse and search events, book tickets, pay (mock payment), cancel and get a refund, join waitlists, see their own tickets. |
-| **Staff** | Scan tickets at the door for events they are assigned to. Nothing else. |
+| **Staff** | Check in paid tickets for the selected event. Nothing else. |
 
 The finished project has a website (HTML, CSS, JavaScript), a JavaScript API, and a database. Payments are simulated: no real money moves.
 
@@ -160,11 +160,15 @@ docs/              milestones, user stories and API examples
 npm start
 ```
 
-Open http://localhost:3000/docs for the API docs. Every route, its inputs and its errors are listed there, and you can send test requests from the page. The page is built from the OpenAPI document in `src/http/openapi.js`, served at `/openapi.json`, so change that file whenever you change a route.
+Open http://localhost:3000/docs for the API reference and request console. The page lists the documented routes and lets you send same-origin requests. Its canonical OpenAPI document is `src/http/openapi.js`, served at `/openapi.json`; update it when routes or API contracts change.
 
-To use Hoppscotch, import `docs/hoppscotch/build-4.collection.json` (Collections, then Import, then Hoppscotch) and `docs/hoppscotch/local.environment.json` (Environments, then Import), select the environment, and run the folders in order. Each request saves the ids that the next one needs. You can also import `docs/openapi.json` into Hoppscotch, Postman or Insomnia; regenerate it with `npm run export:openapi`.
+To use Hoppscotch, import `docs/hoppscotch/ticketly.collection.json` using the Postman Collection v2.1 import option, then import `docs/hoppscotch/local.environment.json` as a Postman environment and select **Ticketly Local**. Set the role tokens and IDs in the environment as you work through the folders. Regenerate the tool-importable OpenAPI file with `npm run export:openapi`; the output is `docs/openapi.json` and can also be imported into Postman or Insomnia.
 
 For a walkthrough in the terminal, follow [docs/api-examples.md](docs/api-examples.md): every call, with `curl`, in the order create, publish, book, pay.
+
+The homepage requests `/api/events/page` in batches of 20 and keeps its search
+filters when loading more results. The original `GET /api/events` endpoint
+remains available to clients that expect the full matching array.
 
 ## Build 5: SQLite and the last ticket
 
@@ -180,11 +184,29 @@ The server's database lives in `data/ticketing.db` (set `DATABASE_PATH` to use a
 
 ## Build 7: authentication and the connected app
 
-The API requires `AUTH_TOKEN_SECRET`, a private value of at least 32 characters. In PowerShell, generate one and set it for the current terminal before starting the server:
+The API requires two different private secrets, each at least 32 characters: `AUTH_TOKEN_SECRET` for login tokens and `TICKET_TOKEN_SECRET` for ticket codes. For local development, create a root `.env` file once; `npm start` loads it using Node's built-in environment-file support. The file is ignored by Git. Generate and save both secrets as follows:
 
 ```powershell
-$env:AUTH_TOKEN_SECRET = node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+if (Test-Path .env) {
+  throw ".env already exists. Keep its values; do not overwrite or regenerate them."
+}
+
+$authSecret = node -p "require('node:crypto').randomBytes(32).toString('base64url')"
+if ($LASTEXITCODE -ne 0) { throw "Could not generate AUTH_TOKEN_SECRET." }
+$ticketSecret = node -p "require('node:crypto').randomBytes(32).toString('base64url')"
+if ($LASTEXITCODE -ne 0) { throw "Could not generate TICKET_TOKEN_SECRET." }
+if ($authSecret -eq $ticketSecret) { throw "The secrets must be different." }
+
+@(
+  "AUTH_TOKEN_SECRET=$authSecret"
+  "TICKET_TOKEN_SECRET=$ticketSecret"
+) | Set-Content -Path .env -Encoding ascii
+
 npm start
 ```
 
+The values are generated once and remain stable across restarts, so existing login tokens and ticket QR codes continue to verify. If `.env` already exists, preserve its values rather than running the generation commands again. Never commit either secret. See [.env.example](./.env.example) for the required variable names and [docs/security-checklist.md](./docs/security-checklist.md) for the security controls. In production, provide both secrets through the hosting environment or secret manager instead of relying on a local `.env` file.
+
 Keep this value private and do not commit it. The browser stores only the signed session token and public account details; the server stores passwords as scrypt hashes.
+Signup accepts an optional display name; older API clients that omit it continue
+to use the email address as the account name.

@@ -1,4 +1,4 @@
-import { getToken } from './session.js';
+import { clearSession, getToken } from './session.js';
 
 async function request(path, options = {}) {
   const headers = new Headers(options.headers);
@@ -31,6 +31,10 @@ async function request(path, options = {}) {
       code: 'HTTP_ERROR',
       message: `Request failed (${response.status}).`
     };
+    if (details.code === 'UNAUTHENTICATED' && token) {
+      clearSession();
+      window.dispatchEvent(new CustomEvent('ticketly:session-expired'));
+    }
     const error = new Error(details.message);
     error.error = details;
     throw error;
@@ -46,6 +50,15 @@ export function listEvents(criteria = {}) {
   }
   const query = params.size ? `?${params}` : '';
   return request(`/api/events${query}`);
+}
+
+export function listEventPage(criteria = {}) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(criteria)) {
+    if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
+  }
+  const query = params.size ? `?${params}` : '';
+  return request(`/api/events/page${query}`);
 }
 
 export function getEvent(eventId) {
@@ -99,13 +112,31 @@ export function listMyBookings() {
   return request('/api/bookings');
 }
 
+export function checkInTicket(input) {
+  return request('/api/checkin', { method: 'POST', body: input });
+}
+
 export function createEvent(input) {
   return request('/api/events', { method: 'POST', body: input });
+}
+
+export function updateEvent(eventId, input) {
+  return request(`/api/events/${encodeURIComponent(eventId)}`, {
+    method: 'PATCH',
+    body: input
+  });
 }
 
 export function addTier(eventId, input) {
   return request(`/api/events/${encodeURIComponent(eventId)}/tiers`, {
     method: 'POST',
+    body: input
+  });
+}
+
+export function updateTier(eventId, tierId, input) {
+  return request(`/api/events/${encodeURIComponent(eventId)}/tiers/${encodeURIComponent(tierId)}`, {
+    method: 'PATCH',
     body: input
   });
 }
@@ -116,4 +147,12 @@ export function publishEvent(eventId) {
 
 export function unpublishEvent(eventId) {
   return request(`/api/events/${encodeURIComponent(eventId)}/unpublish`, { method: 'POST' });
+}
+
+export function listOrganizerEvents() {
+  return request('/api/organizer/events');
+}
+
+export function listOrganizerEventBookings(eventId) {
+  return request(`/api/organizer/events/${encodeURIComponent(eventId)}/bookings`);
 }

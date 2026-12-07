@@ -7,6 +7,7 @@ import {
   listMyWaitlistOffers
 } from '../api.js';
 import { clearSession } from '../session.js';
+import { qrcode } from '../qr.js';
 import { el } from '../ui.js';
 
 const root = document.querySelector('#tickets-root');
@@ -18,6 +19,39 @@ function formatCents(cents) {
 
 function errorText(error) {
   return error.error?.message ?? error.message ?? 'Something went wrong.';
+}
+
+function ticketQr(ticketToken, reference) {
+  const qr = qrcode(0, 'M');
+  qr.addData(ticketToken);
+  qr.make();
+
+  const canvas = document.createElement('canvas');
+  const size = 192;
+  const quietZone = 4;
+  const moduleCount = qr.getModuleCount();
+  const scale = size / (moduleCount + quietZone * 2);
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('This browser cannot render ticket QR codes.');
+
+  canvas.width = size;
+  canvas.height = size;
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', `QR code for ticket ${reference}`);
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, size, size);
+  context.fillStyle = '#111111';
+  for (let row = 0; row < moduleCount; row += 1) {
+    for (let column = 0; column < moduleCount; column += 1) {
+      if (!qr.isDark(row, column)) continue;
+      const left = Math.floor((column + quietZone) * scale);
+      const top = Math.floor((row + quietZone) * scale);
+      const right = Math.ceil((column + quietZone + 1) * scale);
+      const bottom = Math.ceil((row + quietZone + 1) * scale);
+      context.fillRect(left, top, right - left, bottom - top);
+    }
+  }
+  return canvas;
 }
 
 root.addEventListener('click', async (event) => {
@@ -81,6 +115,15 @@ async function render() {
       ];
       if (booking.status === 'refunded' || booking.refundCents > 0) {
         details.push(el('p', { className: 'booking-meta', text: `Refunded ${formatCents(booking.refundCents)}` }));
+      }
+      if (booking.status === 'paid') {
+        if (typeof booking.ticketToken !== 'string' || booking.ticketToken.length === 0) {
+          throw new Error(`Ticket code is missing for booking ${booking.reference}.`);
+        }
+        details.push(el('div', { className: 'ticket-qr' }, [
+          ticketQr(booking.ticketToken, booking.reference),
+          el('p', { className: 'form-help', text: 'Show this QR code to staff at the event.' })
+        ]));
       }
       return el('article', { className: 'booking-row' }, [
         el('div', {}, details),

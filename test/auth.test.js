@@ -6,9 +6,14 @@ import { signToken } from '../src/lib/token.js';
 import { hashPassword, verifyPassword } from '../src/lib/password.js';
 
 const TEST_TOKEN_SECRET = 'test-secret-with-at-least-thirty-two-characters';
+const TEST_TICKET_TOKEN_SECRET = 'different-test-ticket-secret-with-32-characters';
 
 async function startTestServer(options = {}) {
-  const server = createApp({ tokenSecret: TEST_TOKEN_SECRET, ...options });
+  const server = createApp({
+    tokenSecret: TEST_TOKEN_SECRET,
+    ticketTokenSecret: TEST_TICKET_TOKEN_SECRET,
+    ...options
+  });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
@@ -61,6 +66,7 @@ test('signup hashes passwords, prevents duplicate emails, and login errors are i
 
     const created = await signup(server.baseUrl, 'Person@Example.test');
     assert.equal(created.user.email, 'person@example.test');
+    assert.equal(created.user.name, 'person@example.test');
     assert.equal(created.user.role, 'attendee');
     assert.equal(typeof created.token, 'string');
     assert.equal('password' in created, false);
@@ -104,6 +110,88 @@ test('signup hashes passwords, prevents duplicate emails, and login errors are i
     assertError(wrongPassword, 401, 'INVALID_CREDENTIALS');
     assertError(unknownEmail, 401, 'INVALID_CREDENTIALS');
     assert.equal(wrongPassword.body.error.message, unknownEmail.body.error.message);
+  } finally {
+    await server.close();
+  }
+});
+
+test('signup stores and returns display names for the header and organizer bookings', async () => {
+  const server = await startTestServer({ repository: createMemoryRepository() });
+
+  try {
+    const organizer = await requestJson(server.baseUrl, '/api/auth/signup', {
+      method: 'POST',
+      body: {
+        name: '  Event Organizer  ',
+        email: 'organizer-name@example.test',
+        password: 'correct horse battery',
+        role: 'organizer'
+      }
+    });
+    const attendee = await requestJson(server.baseUrl, '/api/auth/signup', {
+      method: 'POST',
+      body: {
+        name: '  Ada Attendee  ',
+        email: 'ada@example.test',
+        password: 'correct horse battery',
+        role: 'attendee'
+      }
+    });
+    assert.equal(organizer.body.user.name, 'Event Organizer');
+    assert.equal(attendee.body.user.name, 'Ada Attendee');
+
+    const loggedIn = await requestJson(server.baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'ada@example.test', password: 'correct horse battery' }
+    });
+    assert.equal(loggedIn.body.user.name, 'Ada Attendee');
+    const currentUser = await requestJson(server.baseUrl, '/api/auth/me', {
+      token: loggedIn.body.token
+    });
+    assert.equal(currentUser.body.name, 'Ada Attendee');
+
+    const invalidNames = [
+      { name: '   ', email: 'blank-name@example.test', password: 'correct horse battery' },
+      { name: 'x'.repeat(101), email: 'long-name@example.test', password: 'correct horse battery' }
+    ];
+    for (const body of invalidNames) {
+      assertError(
+        await requestJson(server.baseUrl, '/api/auth/signup', { method: 'POST', body }),
+        400,
+        'VALIDATION'
+      );
+    }
+
+    const event = await requestJson(server.baseUrl, '/api/events', {
+      method: 'POST',
+      token: organizer.body.token,
+      body: {
+        title: 'Display Name Test',
+        city: 'Lagos',
+        venue: 'Civic Centre',
+        date: '2027-06-15'
+      }
+    });
+    const tier = await requestJson(server.baseUrl, `/api/events/${event.body.id}/tiers`, {
+      method: 'POST',
+      token: organizer.body.token,
+      body: { name: 'General', priceCents: 500, capacity: 4 }
+    });
+    await requestJson(server.baseUrl, `/api/events/${event.body.id}/publish`, {
+      method: 'POST',
+      token: organizer.body.token
+    });
+    await requestJson(server.baseUrl, '/api/bookings', {
+      method: 'POST',
+      token: attendee.body.token,
+      body: { eventId: event.body.id, tierId: tier.body.id, quantity: 1 }
+    });
+    const bookings = await requestJson(
+      server.baseUrl,
+      `/api/organizer/events/${event.body.id}/bookings`,
+      { token: organizer.body.token }
+    );
+    assert.equal(bookings.body[0].attendeeName, 'Ada Attendee');
   } finally {
     await server.close();
   }

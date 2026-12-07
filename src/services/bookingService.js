@@ -32,6 +32,33 @@ function bookingQuantity(value) {
   return value;
 }
 
+function paymentDetails(paymentRequest) {
+  const hasToken = Object.hasOwn(paymentRequest, 'paymentToken');
+  const hasDecline = Object.hasOwn(paymentRequest, 'decline');
+  if (hasToken && hasDecline) {
+    fail('Provide paymentToken instead of decline.');
+  }
+  if (hasDecline && typeof paymentRequest.decline !== 'boolean') {
+    fail('decline must be a boolean.');
+  }
+
+  const paymentToken = hasToken
+    ? paymentRequest.paymentToken
+    : paymentRequest.decline === true
+      ? 'tok_declined'
+      : 'tok_success';
+  if (!['tok_success', 'tok_declined'].includes(paymentToken)) {
+    fail('paymentToken must be tok_success or tok_declined.');
+  }
+
+  const idempotencyKey = paymentRequest.idempotencyKey ??
+    (hasToken ? undefined : `legacy-attempt-${paymentToken}`);
+  if (typeof idempotencyKey !== 'string' || !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+    fail('Idempotency key must be 16 to 128 safe characters.');
+  }
+  return { paymentToken, idempotencyKey };
+}
+
 export function createBookingService(repository, paymentGateway, options = {}) {
   if (!repository || typeof repository.withTransaction !== 'function' ||
       !paymentGateway || typeof paymentGateway.charge !== 'function') {
@@ -142,9 +169,7 @@ export function createBookingService(repository, paymentGateway, options = {}) {
       const normalizedUserId = requiredText(userId, 'User id');
       const normalizedReference = requiredText(reference, 'Booking reference');
       requireRecord(paymentRequest, 'Payment');
-      if (paymentRequest.decline !== undefined && typeof paymentRequest.decline !== 'boolean') {
-        fail('decline must be a boolean.');
-      }
+      const { paymentToken, idempotencyKey } = paymentDetails(paymentRequest);
 
       const now = clock.now();
       const outcome = await repository.withTransaction(async (transaction) => {
@@ -162,9 +187,17 @@ export function createBookingService(repository, paymentGateway, options = {}) {
         if (!transaction.transitionBookingStatus(booking.reference, 'pending', 'paid')) {
           fail('Booking state changed before payment could be completed.', 'INVALID_TRANSITION');
         }
-        const result = await paymentGateway.charge({ decline: paymentRequest.decline ?? false });
+        const result = await paymentGateway.charge({
+          paymentToken,
+          bookingReference: booking.reference,
+          amountCents: booking.totalCents,
+          idempotencyKey
+        });
         if (result.status === 'declined') {
           fail('The mock payment was declined.', 'PAYMENT_DECLINED');
+        }
+        if (result.status === 'idempotency_conflict') {
+          fail('The idempotency key was already used with different payment details.', 'PAYMENT_IDEMPOTENCY_CONFLICT');
         }
         if (result.status !== 'succeeded') {
           fail('The payment gateway returned an unsupported result.', 'PAYMENT_GATEWAY_ERROR');

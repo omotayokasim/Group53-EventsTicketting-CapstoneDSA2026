@@ -11,5 +11,13 @@ export function loadConfig(environment = process.env) {
     throw new Error('AUTH_TOKEN_SECRET must be set to at least 32 characters.');
   }
 
-  return Object.freeze({ port, authTokenSecret });
+  const ticketTokenSecret = environment.TICKET_TOKEN_SECRET;
+  if (typeof ticketTokenSecret !== 'string' || ticketTokenSecret.length < 32) {
+    throw new Error('TICKET_TOKEN_SECRET must be set to at least 32 characters.');
+  }
+  if (ticketTokenSecret === authTokenSecret) {
+    throw new Error('TICKET_TOKEN_SECRET must be different from AUTH_TOKEN_SECRET.');
+  }
+
+  return Object.freeze({ port, authTokenSecret, ticketTokenSecret });
 }

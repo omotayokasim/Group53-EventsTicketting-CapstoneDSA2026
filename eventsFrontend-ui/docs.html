@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Ticketly API reference and request console.">
+    <title>API reference | Ticketly</title>
+    <link rel="stylesheet" href="/css/styles.css">
+    <link rel="stylesheet" href="/css/api-docs.css">
+    <script type="module" src="/js/apiDocs.js"></script>
+  </head>
+  <body>
+    <header class="api-docs-header">
+      <a class="brand" href="/">Ticketly</a>
+      <a class="text-link" href="/">Back to events</a>
+    </header>
+    <main class="api-docs-shell">
+      <section class="api-docs-intro">
+        <p class="eyebrow">DEVELOPER REFERENCE</p>
+        <h1 id="api-title">Ticketly API</h1>
+        <p id="api-description">Loading the API specification...</p>
+        <p class="api-docs-note">Requests sent here are limited to this Ticketly server. Protected operations need a bearer token for the required account role.</p>
+      </section>
+
+      <section class="api-docs-panel" aria-labelledby="try-heading">
+        <div class="api-docs-section-heading">
+          <div>
+            <p class="eyebrow">REQUEST CONSOLE</p>
+            <h2 id="try-heading">Try an API request</h2>
+          </div>
+          <a class="api-docs-spec-link" href="/openapi.json">View OpenAPI JSON</a>
+        </div>
+        <form id="request-form">
+          <label class="api-docs-field">
+            <span>Operation</span>
+            <select id="operation" required disabled>
+              <option>Loading operations...</option>
+            </select>
+          </label>
+          <label class="api-docs-field">
+            <span>Request path and query</span>
+            <input id="request-path" type="text" autocomplete="off" spellcheck="false" required>
+          </label>
+          <p id="operation-description" class="api-docs-help"></p>
+          <section class="api-docs-operation-details" aria-labelledby="details-heading">
+            <h3 id="details-heading">Inputs and responses</h3>
+            <pre id="operation-details">Choose an operation to view its parameters, request schema, and response codes.</pre>
+          </section>
+          <label class="api-docs-field">
+            <span>Bearer token <span class="api-docs-optional">(optional)</span></span>
+            <input id="bearer-token" type="password" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="api-docs-field">
+            <span>JSON request body <span class="api-docs-optional">(when required)</span></span>
+            <textarea id="request-body" rows="8" spellcheck="false" placeholder='{"example":"value"}'></textarea>
+          </label>
+          <button id="send-request" class="button button-primary" type="submit" disabled>Send request</button>
+        </form>
+        <section class="api-docs-response" aria-labelledby="response-heading">
+          <h3 id="response-heading">Response</h3>
+          <pre id="response-output" role="status" aria-live="polite">Choose an operation to begin.</pre>
+        </section>
+      </section>
+
+      <section class="api-docs-panel" aria-labelledby="operations-heading">
+        <p class="eyebrow">REFERENCE</p>
+        <h2 id="operations-heading">Available operations</h2>
+        <ul id="operations-list" class="api-docs-operation-list">
+          <li>Loading operations...</li>
+        </ul>
+      </section>
+    </main>
+  </body>
+</html>

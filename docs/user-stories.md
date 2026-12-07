@@ -15,8 +15,8 @@ Each Build is one sprint. The "Build" column says which build finishes the story
 | ID | As a... | I want to... | So that... | Priority | Build |
 |---|---|---|---|---|---|
 | S01 | visitor | sign up and log in | my bookings are private | Must | 7 |
-| S02 | organizer | create an event with title, city, venue and date | people can find it | Must | 2 (rules), 4 (API), 7 (screen) |
-| S03 | organizer | add ticket tiers with a price and capacity | I can sell different kinds of ticket | Must | 2, 4, 7 |
+| S02 | organizer | create and edit an event with title, city, venue and date | people can find the right details | Must | 2 (rules), 4 (API), 7 (screen) |
+| S03 | organizer | add and edit ticket tiers with a price and capacity | I can manage what I sell | Must | 2, 4, 7 |
 | S04 | organizer | publish and unpublish an event | I control when it goes public | Must | 2, 4, 7 |
 | S05 | attendee | search, filter and sort published events | I can find one I like | Must | 2, 4, 6 |
 | S06 | attendee | book a number of tickets from a tier | I get a place | Must | 2, 4, 6 |
@@ -30,6 +30,7 @@ Each Build is one sprint. The "Build" column says which build finishes the story
 | S14 | staff | scan a ticket's QR code at the door | I can admit the right people | Must | 9 |
 | S15 | staff | have forged and repeated scans rejected | nobody gets in twice or with a fake | Must | 9 |
 | S16 | team | run automated tests on every push | we notice breakage early | Should | 2 to 9 |
+| S17 | organizer | see bookings for my own events | I can manage attendance | Must | 7 |
 
 **Stretch:** organizer sales dashboard, per-seat tickets, promo codes, waitlist notifications, partial refunds, organizer cancels the whole event.
 
@@ -40,9 +41,9 @@ Each story's Given/When/Then criteria are in the file of the Build that first de
 | Story | Criteria in |
 |---|---|
 | S01 | [Build 7](build-7.md) |
-| S02 | [Build 2](build-2.md) |
-| S03 | [Build 2](build-2.md) |
-| S04 | [Build 2](build-2.md) |
+| S02 | [Build 2](build-2.md) and [Build 7](build-7.md) |
+| S03 | [Build 2](build-2.md) and [Build 7](build-7.md) |
+| S04 | [Build 2](build-2.md) and [Build 7](build-7.md) |
 | S05 | [Build 2](build-2.md) |
 | S06 | [Build 2](build-2.md) |
 | S07 | [Build 4](build-4.md) |
@@ -55,6 +56,7 @@ Each story's Given/When/Then criteria are in the file of the Build that first de
 | S14 | [Build 9](build-9.md) |
 | S15 | [Build 9](build-9.md) |
 | S16 | [Build 2](build-2.md) |
+| S17 | [Build 7](build-7.md) |
 
 ## Definition of done (every story)
 

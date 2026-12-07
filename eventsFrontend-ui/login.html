@@ -9,7 +9,7 @@
   <body>
     <header class="site-header">
       <a class="brand" href="/index.html" aria-label="Ticketly home">Ticketly</a>
-      <nav aria-label="Primary">
+      <nav aria-label="Primary" data-primary-navigation>
         <a href="/index.html">Browse events</a>
         <a href="/tickets.html">My tickets</a>
         <a href="/organizer.html">Organizer</a>
@@ -33,6 +33,7 @@
         <section class="form-section">
           <h2>Create account</h2>
           <form id="signup-form" class="stacked-form">
+            <label class="field">Name<input name="name" type="text" autocomplete="name" maxlength="100" required></label>
             <label class="field">Email<input name="email" type="email" autocomplete="email" required></label>
             <label class="field">Password<input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
             <label class="field">Account type
@@ -48,6 +49,7 @@
         <p id="auth-status" class="form-status" role="status" aria-live="polite"></p>
       </div>
     </main>
+    <script type="module" src="/js/navigation.js"></script>
     <script type="module" src="/js/pages/login.js"></script>
   </body>
 </html>
