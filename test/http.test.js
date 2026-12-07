@@ -104,19 +104,19 @@ test('unknown /api paths return the common JSON error shape', async () => {
       code: 'NOT_FOUND',
       message: 'The requested API path was not found.'
     });
+  } finally {
+    await server.close();
+  }
+});
 
-    test('/api without a trailing slash is also treated as an unknown API path', async () => {
-      const app = createApp();
-      const server = await startTestServer(app);
+test('/api without a trailing slash is also treated as an unknown API path', async () => {
+  const app = createApp();
+  const server = await startTestServer(app);
 
-      try {
-        const response = await requestJson(server.baseUrl, '/api');
-        assert.equal(response.statusCode, 404);
-        assert.equal(response.body.error.code, 'NOT_FOUND');
-      } finally {
-        await server.close();
-      }
-    });
+  try {
+    const response = await requestJson(server.baseUrl, '/api');
+    assert.equal(response.statusCode, 404);
+    assert.equal(response.body.error.code, 'NOT_FOUND');
   } finally {
     await server.close();
   }
@@ -127,23 +127,6 @@ test('bad JSON returns HTTP 400 without a stack trace', async () => {
   router.post('/api/check-json', async (request, response) => {
     const body = await readJson(request);
     sendJson(response, 200, body);
-  });
-
-  test('bad JSON is rejected centrally even by an existing route that does not read the body', async () => {
-    const app = createApp();
-    const server = await startTestServer(app);
-
-    try {
-      const response = await requestJson(server.baseUrl, '/health', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: '{bad'
-      });
-      assert.equal(response.statusCode, 400);
-      assert.equal(response.body.error.code, 'BAD_JSON');
-    } finally {
-      await server.close();
-    }
   });
   const app = createApp({ router });
   const server = await startTestServer(app);
@@ -158,6 +141,23 @@ test('bad JSON returns HTTP 400 without a stack trace', async () => {
     assert.equal(response.statusCode, 400);
     assert.equal(response.body.error.code, 'BAD_JSON');
     assert.equal('stack' in response.body.error, false);
+  } finally {
+    await server.close();
+  }
+});
+
+test('bad JSON is rejected centrally even by an existing route that does not read the body', async () => {
+  const app = createApp();
+  const server = await startTestServer(app);
+
+  try {
+    const response = await requestJson(server.baseUrl, '/health', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{bad'
+    });
+    assert.equal(response.statusCode, 400);
+    assert.equal(response.body.error.code, 'BAD_JSON');
   } finally {
     await server.close();
   }
@@ -197,65 +197,6 @@ test('static files are served and paths outside public are forbidden', async () 
           response.on('data', (chunk) => {
             body += chunk;
           });
-
-          test('static HEAD requests return headers without a body', async () => {
-            const directory = await mkdtemp(path.join(tmpdir(), 'ticketing-head-'));
-
-            try {
-              await writeFile(path.join(directory, 'hello.txt'), 'hello');
-              const app = createApp({ publicDir: directory });
-              const server = await startTestServer(app);
-
-              try {
-                const response = await new Promise((resolve, reject) => {
-                  const request = http.request(`${server.baseUrl}/hello.txt`, { method: 'HEAD' }, resolve);
-                  request.on('error', reject);
-                  request.end();
-                });
-                let bytes = 0;
-                response.on('data', (chunk) => {
-                  bytes += chunk.length;
-                });
-                await new Promise((resolve) => response.on('end', resolve));
-
-                assert.equal(response.statusCode, 200);
-                assert.equal(response.headers['content-length'], '5');
-                assert.equal(bytes, 0);
-              } finally {
-                await server.close();
-              }
-            } finally {
-              await rm(directory, { recursive: true, force: true });
-            }
-          });
-
-          test('symlinks escaping public are rejected', async () => {
-            const directory = await mkdtemp(path.join(tmpdir(), 'ticketing-public-'));
-            const outside = await mkdtemp(path.join(tmpdir(), 'ticketing-outside-'));
-
-            try {
-              await writeFile(path.join(outside, 'secret.txt'), 'secret');
-              try {
-                await symlink(path.join(outside, 'secret.txt'), path.join(directory, 'secret.txt'));
-              } catch {
-                return;
-              }
-
-              const app = createApp({ publicDir: directory });
-              const server = await startTestServer(app);
-
-              try {
-                const response = await requestJson(server.baseUrl, '/secret.txt');
-                assert.equal(response.statusCode, 403);
-                assert.equal(response.body.error.code, 'FORBIDDEN_PATH');
-              } finally {
-                await server.close();
-              }
-            } finally {
-              await rm(directory, { recursive: true, force: true });
-              await rm(outside, { recursive: true, force: true });
-            }
-          });
           response.on('end', () => {
             assert.equal(response.statusCode, 200);
             assert.equal(body, 'hello');
@@ -273,6 +214,65 @@ test('static files are served and paths outside public are forbidden', async () 
     }
   } finally {
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('static HEAD requests return headers without a body', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'ticketing-head-'));
+
+  try {
+    await writeFile(path.join(directory, 'hello.txt'), 'hello');
+    const app = createApp({ publicDir: directory });
+    const server = await startTestServer(app);
+
+    try {
+      const response = await new Promise((resolve, reject) => {
+        const request = http.request(`${server.baseUrl}/hello.txt`, { method: 'HEAD' }, resolve);
+        request.on('error', reject);
+        request.end();
+      });
+      let bytes = 0;
+      response.on('data', (chunk) => {
+        bytes += chunk.length;
+      });
+      await new Promise((resolve) => response.on('end', resolve));
+
+      assert.equal(response.statusCode, 200);
+      assert.equal(response.headers['content-length'], '5');
+      assert.equal(bytes, 0);
+    } finally {
+      await server.close();
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('symlinks escaping public are rejected', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'ticketing-public-'));
+  const outside = await mkdtemp(path.join(tmpdir(), 'ticketing-outside-'));
+
+  try {
+    await writeFile(path.join(outside, 'secret.txt'), 'secret');
+    try {
+      await symlink(path.join(outside, 'secret.txt'), path.join(directory, 'secret.txt'));
+    } catch {
+      return;
+    }
+
+    const app = createApp({ publicDir: directory });
+    const server = await startTestServer(app);
+
+    try {
+      const response = await requestJson(server.baseUrl, '/secret.txt');
+      assert.equal(response.statusCode, 403);
+      assert.equal(response.body.error.code, 'FORBIDDEN_PATH');
+    } finally {
+      await server.close();
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
   }
 });
 

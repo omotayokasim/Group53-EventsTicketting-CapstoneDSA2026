@@ -160,88 +160,6 @@ test('only an event owner can preview an unpublished draft', async () => {
       }
     });
 
-    test('mock payment retries reuse an attempt key and new attempts can retry a decline', async () => {
-      const server = await startTestServer();
-      const organizerToken = token('payment-organizer', 'organizer');
-      const attendeeToken = token('payment-attendee', 'attendee');
-
-      try {
-        const event = await requestJson(server.baseUrl, '/api/events', {
-          method: 'POST',
-          userToken: organizerToken,
-          body: {
-            title: 'Payment Attempt Test',
-            city: 'Lagos',
-            venue: 'Civic Centre',
-            date: '2027-06-15'
-          }
-        });
-        const tier = await requestJson(server.baseUrl, `/api/events/${event.body.id}/tiers`, {
-          method: 'POST',
-          userToken: organizerToken,
-          body: { name: 'General', priceCents: 500, capacity: 4 }
-        });
-        await requestJson(server.baseUrl, `/api/events/${event.body.id}/publish`, {
-          method: 'POST',
-          userToken: organizerToken
-        });
-        const booking = await requestJson(server.baseUrl, '/api/bookings', {
-          method: 'POST',
-          userToken: attendeeToken,
-          body: { eventId: event.body.id, tierId: tier.body.id, quantity: 1 }
-        });
-        const payPath = `/api/bookings/${booking.body.reference}/pay`;
-        const declinedAttempt = {
-          paymentToken: 'tok_declined',
-          idempotencyKey: 'payment-attempt-decline-0001'
-        };
-
-        for (let attempt = 0; attempt < 2; attempt += 1) {
-          const declined = await requestJson(server.baseUrl, payPath, {
-            method: 'POST',
-            userToken: attendeeToken,
-            body: declinedAttempt
-          });
-          assert.equal(declined.statusCode, 402);
-          assert.equal(declined.body.error.code, 'PAYMENT_DECLINED');
-        }
-
-        const conflictingReuse = await requestJson(server.baseUrl, payPath, {
-          method: 'POST',
-          userToken: attendeeToken,
-          body: {
-            paymentToken: 'tok_success',
-            idempotencyKey: declinedAttempt.idempotencyKey
-          }
-        });
-        assert.equal(conflictingReuse.statusCode, 409);
-        assert.equal(conflictingReuse.body.error.code, 'PAYMENT_IDEMPOTENCY_CONFLICT');
-
-        const paid = await requestJson(server.baseUrl, payPath, {
-          method: 'POST',
-          userToken: attendeeToken,
-          body: {
-            paymentToken: 'tok_success',
-            idempotencyKey: 'payment-attempt-success-0001'
-          }
-        });
-        assert.equal(paid.statusCode, 200);
-        assert.equal(paid.body.status, 'paid');
-
-        const invalidToken = await requestJson(server.baseUrl, payPath, {
-          method: 'POST',
-          userToken: attendeeToken,
-          body: {
-            paymentToken: '4111111111111111',
-            idempotencyKey: 'payment-attempt-invalid-0001'
-          }
-        });
-        assert.equal(invalidToken.statusCode, 400);
-        assert.equal(invalidToken.body.error.code, 'VALIDATION');
-      } finally {
-        await server.close();
-      }
-    });
     assert.equal(created.statusCode, 201);
 
     const ownerPreview = await requestJson(
@@ -281,6 +199,89 @@ test('only an event owner can preview an unpublished draft', async () => {
     );
     assert.equal(publicListing.statusCode, 200);
     assert.equal(publicListing.body.status, 'published');
+  } finally {
+    await server.close();
+  }
+});
+
+test('mock payment retries reuse an attempt key and new attempts can retry a decline', async () => {
+  const server = await startTestServer();
+  const organizerToken = token('payment-organizer', 'organizer');
+  const attendeeToken = token('payment-attendee', 'attendee');
+
+  try {
+    const event = await requestJson(server.baseUrl, '/api/events', {
+      method: 'POST',
+      userToken: organizerToken,
+      body: {
+        title: 'Payment Attempt Test',
+        city: 'Lagos',
+        venue: 'Civic Centre',
+        date: '2027-06-15'
+      }
+    });
+    const tier = await requestJson(server.baseUrl, `/api/events/${event.body.id}/tiers`, {
+      method: 'POST',
+      userToken: organizerToken,
+      body: { name: 'General', priceCents: 500, capacity: 4 }
+    });
+    await requestJson(server.baseUrl, `/api/events/${event.body.id}/publish`, {
+      method: 'POST',
+      userToken: organizerToken
+    });
+    const booking = await requestJson(server.baseUrl, '/api/bookings', {
+      method: 'POST',
+      userToken: attendeeToken,
+      body: { eventId: event.body.id, tierId: tier.body.id, quantity: 1 }
+    });
+    const payPath = `/api/bookings/${booking.body.reference}/pay`;
+    const declinedAttempt = {
+      paymentToken: 'tok_declined',
+      idempotencyKey: 'payment-attempt-decline-0001'
+    };
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const declined = await requestJson(server.baseUrl, payPath, {
+        method: 'POST',
+        userToken: attendeeToken,
+        body: declinedAttempt
+      });
+      assert.equal(declined.statusCode, 402);
+      assert.equal(declined.body.error.code, 'PAYMENT_DECLINED');
+    }
+
+    const conflictingReuse = await requestJson(server.baseUrl, payPath, {
+      method: 'POST',
+      userToken: attendeeToken,
+      body: {
+        paymentToken: 'tok_success',
+        idempotencyKey: declinedAttempt.idempotencyKey
+      }
+    });
+    assert.equal(conflictingReuse.statusCode, 409);
+    assert.equal(conflictingReuse.body.error.code, 'PAYMENT_IDEMPOTENCY_CONFLICT');
+
+    const paid = await requestJson(server.baseUrl, payPath, {
+      method: 'POST',
+      userToken: attendeeToken,
+      body: {
+        paymentToken: 'tok_success',
+        idempotencyKey: 'payment-attempt-success-0001'
+      }
+    });
+    assert.equal(paid.statusCode, 200);
+    assert.equal(paid.body.status, 'paid');
+
+    const invalidToken = await requestJson(server.baseUrl, payPath, {
+      method: 'POST',
+      userToken: attendeeToken,
+      body: {
+        paymentToken: '4111111111111111',
+        idempotencyKey: 'payment-attempt-invalid-0001'
+      }
+    });
+    assert.equal(invalidToken.statusCode, 400);
+    assert.equal(invalidToken.body.error.code, 'VALIDATION');
   } finally {
     await server.close();
   }
