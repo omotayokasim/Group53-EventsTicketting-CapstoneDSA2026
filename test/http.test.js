@@ -78,7 +78,8 @@ test('default static root serves frontend files from eventsFrontend-ui', async (
     assert.match(homeMarkup, /name="to" type="date"/);
     assert.match(homeMarkup, /name="maxPriceNaira" type="text" inputmode="decimal"/);
     assert.match(homeMarkup, /name="onlyAvailable" type="checkbox"/);
-
+    assert.match(homeMarkup, /Hide sold-out events/);
+    
     const homeScript = await fetch(`${server.baseUrl}/js/pages/home.js`);
     assert.equal(homeScript.status, 200);
     const homeScriptText = await homeScript.text();

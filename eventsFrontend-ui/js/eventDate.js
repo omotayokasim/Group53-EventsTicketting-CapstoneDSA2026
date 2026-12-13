@@ -65,21 +65,43 @@ export function eventDateToApiValue(date, time = '') {
 export function formatEventDate(value, { weekday = false, longMonth = false } = {}) {
   const hasTime = typeof value === 'string' && value.includes('T');
   const date = parseEventDate(value);
+
   if (!Number.isFinite(date.getTime())) {
     throw new TypeError('Event date must be a valid date or ISO date-time.');
   }
 
-  const options = {
-    timeZone: EVENT_TIME_ZONE,
-    day: 'numeric',
-    month: longMonth ? 'long' : 'short',
-    year: 'numeric'
-  };
-  if (weekday) options.weekday = 'long';
-  if (hasTime) {
-    options.hour = '2-digit';
-    options.minute = '2-digit';
-    options.hourCycle = 'h23';
-  }
-  return new Intl.DateTimeFormat('en-NG', options).format(date);
+  const dateParts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: EVENT_TIME_ZONE,
+      ...(weekday ? { weekday: 'long' } : {}),
+      day: 'numeric',
+      month: longMonth ? 'long' : 'short',
+      year: 'numeric'
+    })
+      .formatToParts(date)
+      .map(({ type, value: part }) => [type, part])
+  );
+
+  const dateLabel = [
+    ...(weekday ? [`${dateParts.weekday},`] : []),
+    dateParts.day,
+    dateParts.month,
+    dateParts.year
+  ].join(' ');
+
+  if (!hasTime) return dateLabel;
+
+  const timeParts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: EVENT_TIME_ZONE,
+      hour: 'numeric',
+      minute: '2-digit',
+      hourCycle: 'h12'
+    })
+      .formatToParts(date)
+      .map(({ type, value: part }) => [type, part])
+  );
+
+  return `${dateLabel}, ${timeParts.hour}:${timeParts.minute} ${timeParts.dayPeriod.toLowerCase()} WAT`;
 }
+

@@ -166,6 +166,10 @@ test('SQLite organizer reads are event-scoped and tier edits preserve reserved s
       refundCents: 0,
       cancelReason: null
     });
+    const attendeeBookings = await repository.listBookingsByUser('organizer-attendee');
+    assert.equal(attendeeBookings.length, 1);
+    assert.equal(attendeeBookings[0].eventTitle, event.title);
+    assert.equal(attendeeBookings[0].eventVenue, event.venue);
     const bookings = await repository.listBookingsByEvent(event.id);
     assert.equal(bookings.length, 1);
     assert.equal(bookings[0].attendeeName, 'A User');
