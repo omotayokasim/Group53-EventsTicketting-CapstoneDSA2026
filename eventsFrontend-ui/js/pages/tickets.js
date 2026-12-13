@@ -109,10 +109,12 @@ async function render() {
     const cards = bookings.map((booking) => {
       const canCancel = ['pending', 'paid'].includes(booking.status);
       const details = [
-        el('p', { className: 'eyebrow', text: booking.status.toUpperCase() }),
-        el('h2', { text: booking.reference }),
-        el('p', { className: 'booking-meta', text: `${booking.quantity} ticket${booking.quantity === 1 ? '' : 's'} · ${formatCents(booking.totalCents)}` })
-      ];
+  el('p', { className: 'eyebrow', text: booking.status.toUpperCase() }),
+  el('h2', { text: booking.eventTitle }),
+  el('p', { className: 'booking-meta', text: booking.eventVenue }),
+  el('p', { className: 'booking-meta', text: `Booking reference ${booking.reference}` }),
+  el('p', { className: 'booking-meta', text: `${booking.quantity} ticket${booking.quantity === 1 ? '' : 's'} · ${formatCents(booking.totalCents)}` })
+];
       if (booking.status === 'refunded' || booking.refundCents > 0) {
         details.push(el('p', { className: 'booking-meta', text: `Refunded ${formatCents(booking.refundCents)}` }));
       }

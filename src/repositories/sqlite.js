@@ -55,6 +55,10 @@ function mapBooking(row) {
     refundCents: row.refund_cents,
     cancelReason: row.cancel_reason
   };
+  if (Object.hasOwn(row, 'event_title')) {
+  booking.eventTitle = row.event_title;
+  booking.eventVenue = row.event_venue;
+}
   if (row.checked_in_at) booking.checkedInAt = row.checked_in_at;
   return booking;
 }
@@ -216,7 +220,16 @@ export function createSqliteRepository(database = createDatabase()) {
       WHERE id = ? AND event_id = ? AND sold <= ?
     `),
     getBookingByReference: database.prepare('SELECT * FROM bookings WHERE reference = ?'),
-    listBookingsByUser: database.prepare('SELECT * FROM bookings WHERE user_id = ? ORDER BY rowid DESC'),
+    listBookingsByUser: database.prepare(`
+  SELECT
+    b.*,
+    e.title AS event_title,
+    e.venue AS event_venue
+  FROM bookings b
+  JOIN events e ON e.id = b.event_id
+  WHERE b.user_id = ?
+  ORDER BY b.rowid DESC
+`),
     listBookingsByEvent: database.prepare(`
       SELECT
         b.reference,

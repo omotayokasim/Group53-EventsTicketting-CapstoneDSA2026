@@ -114,10 +114,17 @@ export function createMemoryRepository() {
     },
 
     listBookingsByUser(userId) {
-      return Array.from(bookings.values())
-        .filter((booking) => booking.userId === userId)
-        .map((booking) => ({ ...booking }));
-    },
+  return Array.from(bookings.values())
+    .filter((booking) => booking.userId === userId)
+    .map((booking) => {
+      const event = events.get(booking.eventId);
+      return {
+        ...booking,
+        eventTitle: event.title,
+        eventVenue: event.venue
+      };
+    });
+},
 
     listBookingsByEvent(eventId) {
       return Array.from(bookings.values())
