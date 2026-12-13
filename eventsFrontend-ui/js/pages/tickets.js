@@ -27,7 +27,7 @@ function ticketQr(ticketToken, reference) {
   qr.make();
 
   const canvas = document.createElement('canvas');
-  const size = 192;
+  const size = 512;
   const quietZone = 4;
   const moduleCount = qr.getModuleCount();
   const scale = size / (moduleCount + quietZone * 2);
@@ -52,6 +52,32 @@ function ticketQr(ticketToken, reference) {
     }
   }
   return canvas;
+}
+
+function showTicketQr(canvas, reference) {
+  const dialog = el('dialog', {
+    className: 'ticket-qr-dialog',
+    'aria-label': `Ticket QR code for ${reference}`
+  }, [
+    el('h2', { text: `Ticket QR code · ${reference}` }),
+    el('img', {
+      src: canvas.toDataURL('image/png'),
+      alt: `QR code for ticket ${reference}`
+    }),
+    el('button', {
+      className: 'button button-dark',
+      type: 'button',
+      text: 'Close'
+    })
+  ]);
+
+  const closeButton = dialog.querySelector('button');
+  closeButton.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+
+  document.body.append(dialog);
+  dialog.showModal();
+  closeButton.focus();
 }
 
 root.addEventListener('click', async (event) => {
@@ -122,10 +148,30 @@ async function render() {
         if (typeof booking.ticketToken !== 'string' || booking.ticketToken.length === 0) {
           throw new Error(`Ticket code is missing for booking ${booking.reference}.`);
         }
-        details.push(el('div', { className: 'ticket-qr' }, [
-          ticketQr(booking.ticketToken, booking.reference),
-          el('p', { className: 'form-help', text: 'Show this QR code to staff at the event.' })
-        ]));
+        const canvas = ticketQr(booking.ticketToken, booking.reference);
+const downloadLink = el('a', {
+  className: 'button button-dark',
+  href: canvas.toDataURL('image/png'),
+  download: `ticket-${booking.reference}.png`,
+  text: 'Download QR'
+});
+
+details.push(el('div', { className: 'ticket-qr' }, [
+  canvas,
+  el('div', { className: 'ticket-qr-actions' }, [
+    el('button', {
+      className: 'button button-primary',
+      type: 'button',
+      text: 'View full-size QR',
+      onClick: () => showTicketQr(canvas, booking.reference)
+    }),
+    downloadLink
+  ]),
+  el('p', {
+    className: 'form-help',
+    text: 'Show this QR code to staff at the event.'
+  })
+]));
       }
       return el('article', { className: 'booking-row' }, [
         el('div', {}, details),
