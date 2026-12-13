@@ -22,9 +22,23 @@ test('event date-time values populate organizer inputs in Africa/Lagos time', ()
   );
 });
 
-test('public event dates show the time only when a start time was provided', () => {
-  assert.match(formatEventDate('2026-12-06T14:30:00+01:00'), /14:30/);
-  assert.doesNotMatch(formatEventDate('2026-12-06'), /:/);
+test('public event dates use a consistent 12-hour WAT format', () => {
+  assert.equal(
+    formatEventDate('2026-12-06T14:30:00+01:00'),
+    '6 Dec 2026, 2:30 pm WAT'
+  );
+  assert.equal(
+    formatEventDate('2026-12-06T13:30:00Z'),
+    '6 Dec 2026, 2:30 pm WAT'
+  );
+  assert.equal(formatEventDate('2026-12-06'), '6 Dec 2026');
+  assert.equal(
+    formatEventDate('2026-12-06T14:30:00+01:00', {
+      weekday: true,
+      longMonth: true
+    }),
+    'Sunday, 6 December 2026, 2:30 pm WAT'
+  );
 });
 
 test('invalid event date and time inputs are rejected', () => {
