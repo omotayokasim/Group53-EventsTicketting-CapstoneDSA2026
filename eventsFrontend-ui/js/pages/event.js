@@ -38,7 +38,11 @@ async function init() {
   const ticketArea = el('div', { className: 'ticket-area' });
   const checkoutArea = el('div', { className: 'checkout-area', hidden: true });
   const statusArea = el('div', { className: 'checkout-status' });
-  const ticketStatusArea = el('div', { className: 'checkout-status' });
+  const ticketStatusArea = el('div', {
+  className: 'checkout-status',
+  role: 'status',
+  'aria-live': 'polite'
+});
 
   function renderTickets() {
     const tierOptions = event.tiers.map((tier) => el('label', {
@@ -132,10 +136,21 @@ async function init() {
     if (!selectedTier || !quantitySelect) return;
     const session = getSession();
     if (!session) {
-      const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-      window.location.assign(`/login.html?returnTo=${encodeURIComponent(returnTo)}`);
-      return;
-    }
+  const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  const signInUrl = `/login.html?returnTo=${encodeURIComponent(returnTo)}`;
+
+  ticketStatusArea.replaceChildren(
+    el('p', {
+      text: 'Sign in or create an attendee account to continue with your booking.'
+    }),
+    el('a', {
+      className: 'button button-primary',
+      href: signInUrl,
+      text: 'Sign in or create account'
+    })
+  );
+  return;
+}
     if (session.user.role !== 'attendee') {
       ticketStatusArea.replaceChildren(el('p', {
         className: 'error-message',
