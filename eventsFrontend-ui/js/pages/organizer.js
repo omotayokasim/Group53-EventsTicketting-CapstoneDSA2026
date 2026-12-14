@@ -14,6 +14,7 @@ import { eventDateTimeForInput, eventDateToApiValue, formatEventDate } from '../
 import { el } from '../ui.js';
 
 const root = document.querySelector('#organizer-root');
+const eventId = new URLSearchParams(window.location.search).get('id');
 
 function errorText(error) {
   return error.error?.message ?? error.message ?? 'Something went wrong.';
@@ -104,10 +105,20 @@ async function renderDashboard(user) {
     eventList.replaceChildren(el('p', { className: 'loading', text: 'Loading your events…' }));
     try {
       const events = await listOrganizerEvents();
-      const cards = events.map(renderOwnedEvent);
-      eventList.replaceChildren(...(cards.length
-        ? cards
-        : [el('p', { className: 'empty-state', text: 'You have not created any events yet.' })]));
+const eventsToRender = eventId
+  ? events.filter((event) => event.id === eventId)
+  : events;
+const cards = eventsToRender.map((event) => (
+  eventId ? renderOwnedEvent(event) : renderEventSummary(event)
+));
+eventList.replaceChildren(...(cards.length
+  ? cards
+  : [el('p', {
+    className: 'empty-state',
+    text: eventId
+      ? 'This event was not found or is not available to your account.'
+      : 'You have not created any events yet.'
+  })]));
       if (notification) {
         const card = cards.find((item) => item.dataset.eventId === notification.eventId);
         const target = Array.from(card?.querySelectorAll('[data-feedback-target]') ?? [])
@@ -210,6 +221,36 @@ async function renderDashboard(user) {
     });
   }
 
+  function renderEventSummary(event) {
+  return el('section', {
+    className: 'organizer-event-card',
+    dataset: { eventId: event.id }
+  }, [
+    el('header', { className: 'organizer-event-header' }, [
+      el('div', {}, [
+        el('p', { className: 'eyebrow', text: event.status }),
+        el('h2', { text: event.title }),
+        el('p', {
+          className: 'booking-meta',
+          text: `${event.city} · ${event.venue} · ${formatEventDate(event.date)}`
+        })
+      ]),
+      el('div', { className: 'organizer-actions' }, [
+        el('a', {
+          className: 'button button-primary',
+          href: `/organizer-event.html?id=${encodeURIComponent(event.id)}`,
+          text: 'Manage event'
+        }),
+        el('a', {
+          className: 'text-link',
+          href: `/event.html?id=${encodeURIComponent(event.id)}`,
+          text: event.published ? 'View listing' : 'Preview draft'
+        })
+      ])
+    ])
+  ]);
+}
+  
   function renderOwnedEvent(event) {
     const dateTimeValues = eventDateTimeForInput(event.date);
     const eventFeedbackTarget = 'event-edit';
@@ -391,20 +432,32 @@ async function renderDashboard(user) {
     }
   });
 
-  root.replaceChildren(
-    el('section', { className: 'page-heading' }, [
-      el('p', { className: 'eyebrow', text: `SIGNED IN AS ${user.email}` }),
-      el('h1', { text: 'Organizer dashboard' })
-    ]),
-    el('section', { className: 'form-section organizer-section' }, [
-      el('h2', { text: 'Create an event' }),
-      createForm
-    ]),
-    el('section', { className: 'organizer-owned-events' }, [
-      el('h2', { text: 'My events' }),
-      eventList
-    ])
-  );
+  const heading = el('section', { className: 'page-heading' }, [
+  el('p', { className: 'eyebrow', text: `SIGNED IN AS ${user.email}` }),
+  el('h1', { text: eventId ? 'Manage event' : 'Organizer dashboard' })
+]);
+
+const pageContent = eventId
+  ? [
+      el('a', {
+        className: 'text-link',
+        href: '/organizer.html',
+        text: 'Back to dashboard'
+      }),
+      el('section', { className: 'organizer-owned-events' }, [eventList])
+    ]
+  : [
+      el('section', { className: 'form-section organizer-section' }, [
+        el('h2', { text: 'Create an event' }),
+        createForm
+      ]),
+      el('section', { className: 'organizer-owned-events' }, [
+        el('h2', { text: 'My events' }),
+        eventList
+      ])
+    ];
+
+root.replaceChildren(heading, ...pageContent);
   await loadEvents();
 }
 
