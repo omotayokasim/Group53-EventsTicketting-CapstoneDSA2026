@@ -12,6 +12,7 @@ export function formatCents(cents) {
 const eventsRoot = document.querySelector('#events');
 const resultCount = document.querySelector('#result-count');
 const form = document.querySelector('#filters');
+const resetFiltersButton = document.querySelector('#reset-filters');
 const loadMoreButton = document.querySelector('#load-more');
 let currentCriteria = {};
 let loadedCount = 0;
@@ -90,6 +91,10 @@ form.addEventListener('submit', (event) => {
   render({ reset: true });
 });
 
+resetFiltersButton.addEventListener('click', () => {
+  form.reset();
+  render({ reset: true });
+});
 loadMoreButton.addEventListener('click', () => render());
 
 render({ reset: true });
